@@ -1454,10 +1454,11 @@ class MainWindow(QMainWindow):
     def edit_user_dictionary(self) -> None:
         return self.spelling.edit_user_dictionary()
 
-    def _reflow(self, rows: list[TranslationRow]) -> list[TranslationRow] | None:
+    def _reflow(self, rows: list[TranslationRow], notice: Callable[[str, str], None]) -> list[TranslationRow] | None:
         """Satırların satır sonlarını yeniden böler; tek iş olarak geçmişe yazılır (Ctrl+Z). Hata olursa `None`.
 
-        Satırın durumu korunur: onaylı satır onaylı, redakte satır redakte, diğerleri makine kalır.
+        Satırın durumu korunur: onaylı satır onaylı, redakte satır redakte, diğerleri makine kalır. Değişen satırlar
+        çeviri tablosunda yenilenir; Kontrol Et çalıştırılmışsa bulguları arka planda yeniden denetlenir.
         """
         plan = plan_reflow(rows, self._fit_config())
         if not plan:
@@ -1466,7 +1467,7 @@ class MainWindow(QMainWindow):
         try:
             updated = self._write_row_changes(plan, rows, job_id)
         except NxError as exc:
-            self.translate_page.show_notice("danger", exc.user_text())
+            notice("danger", exc.user_text())
             return None
         self._mark_changed()
         self.translate_page.model.update_rows(updated)
@@ -1476,18 +1477,27 @@ class MainWindow(QMainWindow):
 
     def reflow_selected(self, ids: list[int]) -> None:
         """Çeviri tablosunda seçili satırların satır sonlarını yeniden böler."""
+        if not self.busy:
+            self._reflow_ids(ids, self.translate_page.show_notice)
+
+    def reflow_from_issues(self, ids: list[int]) -> None:
+        """Kontrol Et'te seçili bulguların satırlarını yeniden böler; sonuç bildirim olarak gösterilir."""
         if self.busy:
+            self.qa_page.show_fix_result("warning", "Bir iş sürerken bölünemez; iş bitince yeniden deneyin.")
             return
+        self._reflow_ids(ids, self.qa_page.show_fix_result)
+
+    def _reflow_ids(self, ids: list[int], notice: Callable[[str, str], None]) -> None:
         wanted = set(ids)
         rows = [r for r in self.translate_page.model.rows if r.id in wanted]
-        updated = self._reflow(rows)
+        updated = self._reflow(rows, notice)
         if updated is None:
             return
         left = len(rows) - len(updated)
         text = f"{format_int(len(updated))} satır yeniden bölündü." if updated else "Yeniden bölünecek satır yok."
         if left and updated:
             text += f" {format_int(left)} satır zaten uygundu ya da bölünemedi."
-        self.translate_page.show_notice("success" if updated else "warning", text)
+        notice("success" if updated else "warning", text)
 
     def _open_row(self, row_id: int) -> None:
         self.nav.setCurrentRow(STEP_TRANSLATE)

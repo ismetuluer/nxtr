@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QSettings
+from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QMenu
 from pytestqt.qtbot import QtBot
 
@@ -186,6 +187,43 @@ def test_context_menu_reflow_action(window: MainWindow) -> None:
     menu.close()
     assert all(len(line) <= 24 for line in _rows(window)["a1"].translation.split("\n"))
     assert "yeniden bölündü" in page.notice_text
+
+
+def _select_issue_rows(page: QaPage, *row_ids: int) -> None:
+    page.table.clearSelection()
+    for r in range(page.proxy.rowCount()):
+        index = page.proxy.index(r, 0)
+        if page.model.issues[page.proxy.mapToSource(index).row()].row_id in row_ids:
+            page.table.selectionModel().select(
+                index, page.table.selectionModel().SelectionFlag.Select | page.table.selectionModel().SelectionFlag.Rows
+            )
+
+
+def _menu_action(page: QaPage, text: str) -> QAction | None:
+    return next((a for a in page.context_menu().actions() if a.text() == text), None)
+
+
+def test_issues_menu_reflows_selected_rows_and_rechecks(qtbot: QtBot, window: MainWindow) -> None:
+    save_config(window.project, FitConfig(FitRules(24, 3)))
+    window._push_fit_to_page()
+    window.nav.setCurrentRow(STEP_QA)
+    page = window.qa_page
+    page.check_button.click()
+    finish_task(window)
+    before = _rows(window)
+    _select_issue_rows(page, before["a1"].id)
+    action = _menu_action(page, "Satırları yeniden böl")
+    assert action is not None
+    action.trigger()
+    qtbot.waitUntil(lambda: window._board_task is None and not window._board_pending, timeout=30_000)
+    after = _rows(window)["a1"]
+    assert all(len(line) <= 24 for line in after.translation.split("\n"))
+    assert " ".join(after.translation.split()) == " ".join(before["a1"].translation.split())
+    assert _rows(window)["a2"].translation == before["a2"].translation
+    assert "yeniden bölündü" in page.last_fix_text
+    assert not [i for i in page.model.issues if i.row_id == after.id and i.kind == "line_too_long"]
+    window.undo_last()
+    assert _rows(window)["a1"].translation == before["a1"].translation
 
 
 def test_scope_hides_single_file_basename_groups(window: MainWindow) -> None:

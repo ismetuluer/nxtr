@@ -174,6 +174,8 @@ SORT_LABELS = {
     SORT_FILE: "Dosyaya göre",
 }
 _SORT_SETTING = "qa/sort"
+#: Satır yerleşimi bulguları: sağ tık menüsünde "Satırları yeniden böl" bunlarda çıkar.
+_LINE_KINDS = frozenset({"line_too_long", "page_too_tall", "bad_break", "newlines"})
 _SortKey = tuple[int | str, ...]
 
 
@@ -327,6 +329,7 @@ class QaPage(QWidget):
     font_patch_changed = Signal(bool)
     open_row = Signal(int)  # satır kimliği → çeviri tablosunda o satırı aç
     fix_requested = Signal(list, list)  # düzeltilecek türler, satır kimlikleri (boş: tüm bulgular)
+    reflow_requested = Signal(list)  # satır sonları yeniden bölünecek satır kimlikleri
     export_findings_requested = (
         Signal()
     )  # "Bulguları dışa aktar…": görünen/seçili bulguları dış redaksiyon dosyasına yaz
@@ -1698,6 +1701,15 @@ class QaPage(QWidget):
         self._update_fix_bar()
         self.spell_add_button.setEnabled(bool(self._selected_spelling_words()))
 
+    def _reflowable_row_ids(self, issues: list[QaIssue]) -> list[int]:
+        """Yeniden bölmenin anlamlı olduğu seçili satırlar: satır bulgusu olan ya da çevirisi çok satırlı olanlar."""
+        ids: dict[int, None] = {}
+        for issue in issues:
+            row = self.model.rows.get(issue.row_id)
+            if issue.kind in _LINE_KINDS or (row is not None and "\n" in row.translation):
+                ids[issue.row_id] = None
+        return list(ids)
+
     def _selected_issues(self) -> list[QaIssue]:
         rows = sorted({self.proxy.mapToSource(i).row() for i in self.table.selectionModel().selectedRows()})
         return [self.model.issues[r] for r in rows]
@@ -1757,6 +1769,11 @@ class QaPage(QWidget):
             menu.addSeparator()
         elif issues:
             self._add_fix_actions(menu, issues)
+            reflow_ids = self._reflowable_row_ids(issues)
+            if reflow_ids:
+                reflow = menu.addAction(icon("wrap-text"), "Satırları yeniden böl")
+                reflow.setToolTip(tip_html("Seçili satırların çevirisini sınıra ya da orijinale göre dengeli böler."))
+                reflow.triggered.connect(lambda: self._commit_pending(lambda: self.reflow_requested.emit(reflow_ids)))
             show = menu.addAction(icon("arrow-left-right"), "Çevir'de göster")
             show.triggered.connect(lambda: self.open_row.emit(issues[0].row_id))
             # Hata (oyunu bozabilecek) bulgular yok sayılamaz.
