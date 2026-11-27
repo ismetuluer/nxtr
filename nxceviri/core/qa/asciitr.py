@@ -9,7 +9,12 @@ sözlük destekli ve temkinlidir:
   dokunulmaz, birden çok olan bulguda "inceleme gerekli" diye bildirilir;
 - harf büyüklüğü harf harf korunur: üretilen aday, orijinalle aynı konumlarda büyük/küçük harf taşır
   ("Iste" → "İşte", "ISTE" → "İŞTE"), `I` hem `İ` hem `I` olabilir, `i` hem `i` hem `ı`;
-- orijinalde de geçen sözcükler (korunan adlar), cümle ortasındaki özel adlar, kodlar ve sayılı sözcükler atlanır;
+- orijinalde de geçen sözcükler (korunan adlar; kesme işaretli "Bob'll" içindeki "Bob" dahil) ve orijinaldeki en az 5
+  harfli bir sözcükle başlayan, ek almış alıntılar (gluten → Gluteni), cümle ortasındaki özel adlar, kodlar ve sayılı
+  sözcükler atlanır;
+- çevirisinde zaten Türkçe harf (ç ğ ı İ ö ş ü) bulunan satırda sözcükler onarılmaz: yazar harfleri kullanıyordur,
+  ASCII sözcük özel ad ya da ünlemdir (yazım denetimi yine bakar); soru eki düzeltmesi yine çalışır;
+- satırda son hecesi ayrıca yinelenen sözcük ("Kihi hi hi") ünlem sayılır ve onarılmaz;
 - tireli sözcüğün (`mun-hizli`) parçaları ayrı değerlendirilir: orijinalde geçen ya da sözlükte olan parçaya
   dokunulmaz, öteki parça kendi kuralıyla düzelir;
 - ayrı yazılmış soru eki (mi/mı/mu/mü) önceki sözcüğün son ünlüsüne göre ünlü uyumuna sokulur.
@@ -20,10 +25,12 @@ Kontrol kodlarına dokunulmaz; sonuç tekrar çalıştırılınca değişmez.
 from __future__ import annotations
 
 import itertools
+import re
 from collections.abc import Collection, Iterator
 from dataclasses import dataclass
 
 from nxceviri.core.spell.checker import SpellChecker, is_sentence_start, turkish_lower, words_of
+from nxceviri.core.translate import placeholders
 
 #: ASCII harf → Türkçe karşılıklı seçenekler (kendisi dahil).
 _OPTIONS: dict[str, tuple[str, ...]] = {
@@ -52,6 +59,11 @@ _HARMONY = {"a": "ı", "ı": "ı", "e": "i", "i": "i", "o": "u", "u": "u", "ö":
 #: İnce ve kalın ünlüler (ses uyumu denetimi; küçük harf).
 _FRONT = frozenset("eiöü")
 _BACK = frozenset("aıou")
+#: Yalnızca Türkçede bulunan harfler: satırda biri varsa satır ASCII'ye çevrilmiş sayılmaz.
+_TURKISH_LETTERS = frozenset("çğıöşüÇĞİÖŞÜ")
+#: Orijinaldeki bu uzunlukta (ya da uzun) bir sözcükle başlayan çeviri sözcüğü o sözcüğün ekli biçimi sayılır.
+_MIN_SOURCE_STEM = 5
+_LETTER_RUN = re.compile(r"[^\W\d_]+")
 _BLANKS = " \t "
 
 
@@ -85,12 +97,28 @@ def _wanted(text: str, start: int, word: str) -> bool:
 
 
 def _source_words(source: str) -> set[str]:
-    """Orijinaldeki sözcükler ve tireli sözcüklerin parçaları (küçük harfle)."""
+    """Orijinaldeki sözcükler, tireli sözcüklerin parçaları ve kesme işaretli sözcüklerin parçaları (küçük harfle)."""
     found: set[str] = set()
     for word, _start in words_of(source):
         found.add(turkish_lower(word))
         found.update(turkish_lower(part) for part in word.split("-"))
+    # `words_of` kesme işaretli sözcükleri atlar: "Bob'll" içindeki "Bob" da orijinalde geçen sözcüktür.
+    visible = placeholders.TOKEN_RE.sub(" ", source)
+    found.update(turkish_lower(run) for run in _LETTER_RUN.findall(visible))
     return found
+
+
+def _derived_from_source(word: str, from_source: set[str]) -> bool:
+    """Sözcük orijinaldeki (en az 5 harfli) bir sözcüğün ekli biçimi mi: gluten → Gluteni, barista → Baristanın."""
+    low = turkish_lower(word)
+    return any(len(stem) >= _MIN_SOURCE_STEM and low.startswith(stem) for stem in from_source)
+
+
+def _echoed(word: str, word_start: int, text: str) -> bool:
+    """Sözcüğün son hecesi satırda ayrıca yineleniyor mu ("Kihi hi hi"): ünlemdir, Türkçe harfi düşmüş sözcük değil."""
+    low = turkish_lower(word)
+    others = (turkish_lower(w) for w, start in words_of(text) if start != word_start)
+    return any(2 <= len(other) < len(low) and low.endswith(other) for other in others)
 
 
 def _parts(word: str, start: int) -> Iterator[tuple[str, int]]:
@@ -180,8 +208,11 @@ def repair_ascii_turkish(
     edits: list[tuple[int, int, str]] = []
     changes: list[tuple[str, str]] = []
     choices: dict[str, tuple[str, ...]] = {}
-    for word, word_start in words_of(text):
+    stripped = not any(c in _TURKISH_LETTERS for c in placeholders.TOKEN_RE.sub(" ", text))
+    for word, word_start in words_of(text) if stripped else ():
         if turkish_lower(word) in from_source or _known(spell, word, extra) or not _wanted(text, word_start, word):
+            continue
+        if _derived_from_source(word, from_source) or _echoed(word, word_start, text):
             continue
         for part, start in _parts(word, word_start):
             if turkish_lower(part) in from_source or _known(spell, part, extra):

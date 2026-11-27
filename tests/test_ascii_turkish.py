@@ -237,3 +237,51 @@ def test_real_loanword_repairs_still_work() -> None:
 
     assert fix("otobus") == "otobüs"  # alıntı sözcük: ü yalnızca bir yanında kalın ünlü
     assert fix("kible") == "kıble"
+
+
+#: Ekran görüntüsündeki yanlış önerilerin (Bob → Böb, Gluteni → Glüteni, Baristanın → Barıştanın, Bis → Biş,
+#: Kihi → Kıhı) adaylarını geçerli sayan sözlük: gerçek sözlük de bunları geçerli sayıyordu.
+LAX = SpellChecker(
+    BloomFilter.build(
+        [*WORDS, "böb", "glüteni", "barıştanın", "biş", "kıhı", "teşekkür", "güzel", "bakış"], error_rate=0.00001
+    )
+)
+
+
+def _lax(text: str, source: str) -> str:
+    return repair_ascii_turkish(source, text, LAX).text
+
+
+def test_source_name_with_apostrophe_is_kept() -> None:
+    """Orijinalde “Bob'll” diye geçen ad, kesme işaretli sözcükler atlandığı için korunmuyordu."""
+    assert _lax("Bob yaslilara yumruk atacak.", "Bob'll sock old men.") == "Bob yaslilara yumruk atacak."
+    assert _lax("Bob geliyor", "Bob's coming") == "Bob geliyor"
+
+
+def test_inflected_source_word_is_kept() -> None:
+    """Orijinaldeki sözcükle başlayan, ek almış alıntı/özel ad (gluten → Gluteni, barista → Baristanın) korunur."""
+    assert _lax("Gluteni kim yemez", "Who don't eat the gluten") == "Gluteni kim yemez"
+    assert _lax("Baristanın dünyasında", "the barista world") == "Baristanın dünyasında"
+    assert _lax("Baristanin dunyasinda", "the barista world") == "Baristanin dunyasinda"
+
+
+def test_short_source_prefix_does_not_protect_real_repairs() -> None:
+    """Koruma yalnızca en az 5 harfli orijinal sözcüklerle çalışır; kısa İngilizce sözcük gerçek onarımı engellemez."""
+    assert _lax("Bakis acisi", "Back view") == "Bakış acisi"
+
+
+def test_line_with_turkish_letters_is_not_treated_as_stripped() -> None:
+    """Satırda zaten Türkçe harf varsa yazar harfleri kullanıyordur: ASCII sözcük özel ad/ünlem sayılır."""
+    lettered = "Dinleti olsaydı şöyle derdik… “Bis! Bravo!”"
+    assert _lax(lettered, "Encore!") == lettered
+    assert _lax("Bis!", "Encore!") == "Biş!"  # tamamen ASCII satırda onarım sürer
+
+
+def test_particle_is_still_fixed_in_line_with_turkish_letters() -> None:
+    assert _lax("Bu çok güzel mu", "Is it nice") == "Bu çok güzel mi"
+
+
+def test_repeated_laughter_is_kept() -> None:
+    """“Kihi hi hi”: sözcüğün son hecesi satırda ayrıca yineleniyorsa ünlemdir, Türkçe harfi düşmüş sözcük değil."""
+    assert _lax("Kihi hi hi!", "Kee hee hee!") == "Kihi hi hi!"
+    assert _lax("Kihi!", "Kee!") == "Kıhı!"  # yinelenmiyorsa onarım sürer
