@@ -315,3 +315,17 @@ def test_codes_are_drawn_as_kind_chips_with_legend(qtbot: object, tmp_path: Path
     header = " ".join(lbl.text() for lbl in d.findChildren(type(d.empty_label)))
     assert "Satır sonu" in header
     assert "Sayfa sonu" in header
+
+
+def test_identical_copy_of_a_file_is_not_added_twice(qtbot: object, tmp_path: Path) -> None:
+    """“Paket(1).xlsx” gibi içeriği birebir aynı kopya ikinci kez eklenmez: aksi hâlde kopyanın bütün satırları
+    “projedeki bir satırla eşleşmedi” diye görünür ve sonuç yanıltır."""
+    first = _first(tmp_path)
+    copy = tmp_path / "bir(1).xlsx"
+    copy.write_bytes(first.read_bytes())
+    d = _dialog(qtbot, first)
+    assert d.add_files([copy]) == []
+    assert [f.name for f in d.import_files] == ["bir.xlsx"]
+    assert d.plan.unmatched == 0
+    assert "bir(1).xlsx" in d.status.text.text()
+    assert "Aynı içerikte" in d.status.text.text()

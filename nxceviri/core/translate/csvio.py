@@ -1213,20 +1213,40 @@ class _TxtMatcher:
     def take(self, row: TranslationRow) -> None:
         self._used.add(row.id)
 
-    def match_exact(self, source: str, text: str, group: str = "") -> TranslationRow | None:
-        """(orijinal, çeviri) çifti (verildiyse grubuyla) tutan ilk serbest satır."""
+    def match_exact(
+        self, source: str, text: str, group: str = "", *, with_group: bool | None = None
+    ) -> TranslationRow | None:
+        """(orijinal, çeviri) çifti (verildiyse grubuyla) tutan ilk serbest satır.
+
+        `with_group`: True yalnızca (orijinal, çeviri, grup) üçlüsüne, False yalnızca çifte bakar; verilmezse önce
+        üçlü sonra çift denenir. `plan_import` önce bütün satırları üçlüyle, kalanları çiftle eşler: grubu tutan satır
+        başka bir dosya satırının çift eşleşmesiyle kapılmasın."""
         src = " ".join(source.split())
         txt = " ".join(text.split())
         grp = _group_key(group)
-        if grp:
+        if grp and with_group is not False:
             free = self._free(self._by_pair_group.get((src, txt, grp), []))
             if free:
                 return self._take(free[0])  # aynı üçlüden birden çok varsa dosya sırasıyla
+        if with_group:
+            return None
         pair = self._by_pair.get((src, txt))
         free = self._free(pair) if pair else []
         if free:
             return self._take(free[0])  # aynı çiftten birden çok varsa dosya sırasıyla
         return None
+
+    def match_group(self, source: str, group: str) -> TranslationRow | None:
+        """Aynı orijinal ve aynı gruptaki ilk serbest satır (çevirilerine bakılmaz: mevcut duruma bağlı olmaz).
+
+        Orijinali aynı satırlarda grup, çeviri metni değiştikten sonra bile satırı ayıran tek kararlı ipucudur."""
+        grp = _group_key(group)
+        if not grp:
+            return None
+        same = [
+            r for r in self._free(self._by_source.get(" ".join(source.split()), [])) if _group_key(row_group(r)) == grp
+        ]
+        return self._take(same[0]) if same else None
 
     def match_loose(self, source: str, text: str, group: str = "") -> TranslationRow | None:
         """Çift tutmadıysa: yalnızca orijinal (çeviri sütunu değişmiş) ya da yalnızca çeviri (orijinaldeki kodlar
@@ -1371,15 +1391,29 @@ def plan_import(rows: Sequence[TranslationRow], csv_rows: Sequence[CsvRow]) -> C
     last_id: dict[int, int] = {}
     for c in csv_rows:
         if c.entry_id is None:
-            entries.append((matcher.match_exact(c.source or "", c.text, c.group), c))
+            entries.append((matcher.match_exact(c.source or "", c.text, c.group, with_group=True), c))
         else:
             last_id[c.entry_id] = len(entries)  # aynı kimlik birden çok geçerse sonuncusu
             entries.append((by_id.get(c.entry_id), c))
+    for i, (row, c) in enumerate(entries):  # üçlüyle eşleşmeyenler grupsuz çiftle (hepsi üçlüden sonra)
+        if row is None and c.entry_id is None:
+            entries[i] = (matcher.match_exact(c.source or "", c.text, c.group, with_group=False), c)
+
     # Tam eşleşmeyenler ancak bütün tam eşleşmeler satırlarını aldıktan sonra gevşek yolla aranır: önce davranan
     # satır, asıl sahibi dosyada daha aşağıda olan satırı kapmasın.
-    for i, (row, c) in enumerate(entries):
-        if row is None and c.entry_id is None:
-            entries[i] = (matcher.match_loose(c.source or "", c.text, c.group), c)
+    # Gevşek eşleştirme iki sıralı geçiştir; her geçiş öncekinin bıraktığı satırlarla çalışır, böylece sonuç dosya
+    # sırasına ya da o anki çevirilere bağlı kalmaz ve ikinci içe aktarma satırları yer değiştirmez:
+    # 1) aynı orijinal ve grup, 2) orijinal / çeviri kuralları.
+    def unmatched() -> list[int]:
+        return [i for i, (row, c) in enumerate(entries) if row is None and c.entry_id is None]
+
+    for i in unmatched():
+        _, c = entries[i]
+        if c.source is not None:
+            entries[i] = (matcher.match_group(c.source, c.group), c)
+    for i in unmatched():
+        _, c = entries[i]
+        entries[i] = (matcher.match_loose(c.source or "", c.text, c.group), c)
     live = [(row, c) for i, (row, c) in enumerate(entries) if c.entry_id is None or last_id[c.entry_id] == i]
     plan = CsvPlan(found=len(live), matched_lines={i for i, (row, _) in enumerate(entries) if row is not None})
 

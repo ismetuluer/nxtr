@@ -549,6 +549,7 @@ class ImportDialog(QDialog):
         hata metinleri döner (pencerede de gösterilir)."""
         known = {os.path.normcase(str(p.resolve())) for p, _ in self._sources}
         errors: list[str] = []
+        copies: list[str] = []
         for path in paths:
             key = os.path.normcase(str(path.resolve()))
             if key in known:
@@ -558,9 +559,19 @@ class ImportDialog(QDialog):
             except CsvError as exc:
                 errors.append(exc.user_text())
                 continue
-            self._sources.append((path, lines))
             known.add(key)
-        self.status.show_message("danger", "\n".join(errors))
+            if lines and any(lines == other for _, other in self._sources):
+                # İçeriği birebir aynı kopya (ör. “Paket(1).xlsx”): satırları eşleşecek boş satır bulamaz, hepsi
+                # “projedeki bir satırla eşleşmedi” diye görünür.
+                copies.append(path.name)
+                continue
+            self._sources.append((path, lines))
+        if errors:
+            self.status.show_message("danger", "\n".join(errors))
+        elif copies:
+            self.status.show_message("info", f"Aynı içerikte olduğu için eklenmedi: {', '.join(copies)}.")
+        else:
+            self.status.show_message("", "")
         self._replan()
         return errors
 

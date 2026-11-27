@@ -154,3 +154,56 @@ def test_import_is_complete_in_one_pass_and_idempotent() -> None:
         TranslationRow(r.id, r.file, r.key, r.source, dict(first.changes)[r.id], "redacted", "", (), None) for r in rows
     ]
     assert plan_import(updated, lines).changes == []
+
+
+def _grouped(i: int, group: str, text: str) -> TranslationRow:
+    return TranslationRow(i, f"{group}.msbt", f"k{i}", "Same line", text, "machine", "", (), None)
+
+
+def _apply(rows: list[TranslationRow], changes: list[tuple[int, str]]) -> list[TranslationRow]:
+    new = dict(changes)
+    return [
+        TranslationRow(r.id, r.file, r.key, r.source, new.get(r.id, r.translation), "redacted", "", (), None)
+        for r in rows
+    ]
+
+
+def test_same_source_rows_with_unreliable_groups_settle_in_one_pass() -> None:
+    """Orijinali aynı satırlarda dosyadaki grup etiketi projedekiyle tam uymayabilir (bir grup iki kez geçer, öteki
+    hiç yoktur). Dosya satırları sırayla “çevirisi aynıysa ilk boş satırı al” diye eşleşince üçüncü satır dördüncü
+    satırın sahibini kapıyor, sonuç içe aktarılan duruma göre yer değiştiriyordu: her seferinde bir satır başka
+    metne dönüyordu. Grup eşleşmesi önce yapılır, kalan satır kalan satırla eşlenir; ikinci geçiş değişiklik üretmez."""
+    rows = [_grouped(1, "g1", "Old"), _grouped(2, "g2", "Old"), _grouped(3, "g3", "Old"), _grouped(4, "g4", "Old")]
+    lines = [
+        CsvRow(None, "Same line", "Old", "Alpha", "g1.msbt"),
+        CsvRow(None, "Same line", "Old", "Alpha", "g2.msbt"),
+        CsvRow(None, "Same line", "Old", "Alpha", "g2.msbt"),  # dosyada g2 iki kez; projede dördüncü satır g4
+        CsvRow(None, "Same line", "Old", "Beta", "g3.msbt"),
+    ]
+    first = plan_import(rows, lines)
+    assert dict(first.changes) == {1: "Alpha", 2: "Alpha", 3: "Beta", 4: "Alpha"}
+    updated = _apply(rows, first.changes)
+    for _ in range(3):  # tekrar tekrar içe aktarmak hiçbir satırı oynatmaz
+        again = plan_import(updated, lines)
+        assert again.changes == []
+        updated = _apply(updated, again.changes)
+
+
+def test_same_source_rows_already_partly_applied_do_not_flip() -> None:
+    """Önceki (hatalı) bir içe aktarmadan kalan durumda bile satırlar kendi düzeltmelerine kavuşur ve oynamaz."""
+    rows = [
+        _grouped(1, "g1", "Alpha"),
+        _grouped(2, "g2", "Alpha"),
+        _grouped(3, "g3", "Alpha"),
+        _grouped(4, "g4", "Beta"),
+    ]
+    lines = [
+        CsvRow(None, "Same line", "Old", "Alpha", "g1.msbt"),
+        CsvRow(None, "Same line", "Old", "Alpha", "g2.msbt"),
+        CsvRow(None, "Same line", "Old", "Alpha", "g2.msbt"),
+        CsvRow(None, "Same line", "Old", "Beta", "g3.msbt"),
+    ]
+    first = plan_import(rows, lines)
+    assert dict(first.changes) == {3: "Beta", 4: "Alpha"}
+    updated = _apply(rows, first.changes)
+    assert plan_import(updated, lines).changes == []
