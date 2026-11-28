@@ -2,6 +2,13 @@
 
 Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/), sürümleme [SemVer](https://semver.org/lang/tr/).
 
+## [Yayınlanmamış]
+
+### Düzeltildi
+- Mod, aynı dilin başka bölge klasörüne de yazılır (`US/USen` → `EU/EUen`). Bu davranış 0.31.16'da vardı ama depo
+  taşınırken kaybolmuştu: konsolu "English (UK)" olan kullanıcıda oyun `EU/EUen` okuduğu için mod hiç görünmüyordu.
+  İkiz dosya kendi orijinali üzerine yazılır; etiketleri uyuşmayan ikiz yazılmaz, uyarı verilir.
+
 ## [0.79.3] — 2026-11-26 — Ajandan ajana tecrübe aktarımı
 
 ### Değişti

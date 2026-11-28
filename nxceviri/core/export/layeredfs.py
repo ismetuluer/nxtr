@@ -411,6 +411,73 @@ def game_file_patches(files: list[TextFileRef]) -> dict[tuple[str, str], Callabl
     return out
 
 
+#: Nintendo `mesg/US/USen/…` düzeni: bölge klasörü + bölge önekli dil klasörü.
+_REGION_LANG = re.compile(r"(?:^|/)([A-Z]{2})/\1([a-z]{2})/")
+
+
+def region_twins(top: str, files: Mapping[str, object]) -> list[str]:
+    """Aynı dilin başka bölge klasöründeki kopyaları (ör. `US/USen/a.msbt` → `EU/EUen/a.msbt`).
+
+    Switch oyunu dil klasörünü konsolun dilinden seçer: "English (UK)" seçili konsol `EUen`'i okur.
+    Mod yalnızca kaynak dilin klasörünü değiştirirse o konsolda oyun İngilizce açılır.
+    """
+    m = _REGION_LANG.search(top)
+    if m is None:
+        return []
+    head, lang, tail = top[: m.start(1)], m.group(2), top[m.end() :]
+    pattern = re.compile(re.escape(head) + r"([A-Z]{2})/\1" + re.escape(lang) + "/" + re.escape(tail))
+    return sorted(p for p in files if p != top and pattern.fullmatch(p))
+
+
+def _twin_keys_match(original: bytes, group: list[TextFileRef], translations: Mapping[str, Mapping[str, str]]) -> bool:
+    """İkiz dosya, çevirisi yazılacak her etiketi içeriyor mu?"""
+    for ref in group:
+        plugin = plugin_for_kind(ref.format, ref.title_id)
+        if plugin is None:
+            return False
+        try:
+            keys = {e.key for e in plugin.extract(nested.open_inner(original, nested.split(ref.path)[1:]))}
+        except NxError:
+            return False
+        if not set(translations[ref.path]) <= keys:
+            return False
+    return True
+
+
+def _add_region_twins(
+    groups: dict[tuple[str, str], list[TextFileRef]],
+    trees: Mapping[str, ContentTree],
+    translations: dict[str, dict[str, str]],
+    result: ExportResult,
+) -> set[tuple[str, str]]:
+    """Çevrilen dosyaların başka bölge klasöründeki ikizlerini `groups`a ekler; eklenenlerin anahtarlarını döndürür.
+
+    İkiz, aynı çeviriyle ama kendi orijinali üzerine yazılır (kaynağı projedekinden farklı satırlar o bölgenin
+    metninde kalır). Projede kendi çevirisi olan dil klasörüne dokunulmaz."""
+    added: set[tuple[str, str]] = set()
+    for (title_id, top), group in list(groups.items()):
+        tree = trees.get(title_id)
+        if tree is None or any(is_psb_archive_path(ref.path) or is_pak_path(top) for ref in group):
+            continue
+        for twin in region_twins(top, tree.view.files):
+            if (title_id, twin) in groups or any(nested.split(p)[0] == twin for p in translations):
+                continue
+            twin_refs = []
+            for ref in group:
+                twin_path = twin + ref.path[len(top) :]
+                translations[twin_path] = translations[ref.path]
+                if ref.path in result.soft_keys:
+                    result.soft_keys[twin_path] = result.soft_keys[ref.path]
+                if ref.path in result.reordered_keys:
+                    result.reordered_keys[twin_path] = result.reordered_keys[ref.path]
+                if ref.path in result.expected_sources:
+                    result.expected_sources[twin_path] = result.expected_sources[ref.path]
+                twin_refs.append(TextFileRef(twin_path, ref.title_id, ref.format))
+            groups[(title_id, twin)] = twin_refs
+            added.add((title_id, twin))
+    return added
+
+
 def exefs_patch_path(layout: str, title_id: str, mod_name: str, build_id: str) -> Path:
     """Program yamasının (IPS) mod içindeki yeri: Atmosphère `exefs_patches`, emülatör `exefs` klasörü."""
     if layout == LAYOUT_ATMOSPHERE:
@@ -588,6 +655,7 @@ def export_mod(
         with opened_view(inputs, ctx) as view:
             trees = {t.title_id: t for t in view.trees}
             groups = _merge_update_groups(groups, trees)
+            twin_groups = _add_region_twins(groups, trees, translations, result)
             title_ids = {title_id for title_id, _top in groups}
             extra_patches = game_file_patches(list(refs.values()))
             for title_id, path in extra_patches:
@@ -687,6 +755,12 @@ def export_mod(
                     )
                 else:
                     original = tree.view.open(top).read_all()
+                    if (title_id, top) in twin_groups and not _twin_keys_match(original, group, translations):
+                        result.warnings.append(
+                            f"'{top}' kaynak dildeki dosyayla aynı metinleri içermediği için Türkçeye çevrilmedi; "
+                            "konsol bu dil klasörünü okursa bu dosyanın metinleri orijinal kalır."
+                        )
+                        continue
                     data = _apply_group(original, group, translations, skip=1, result=result)
                     if group:
                         _verify_group(data, group, translations, skip=1, result=result, original=original)

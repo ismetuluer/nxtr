@@ -25,6 +25,7 @@ from nxceviri.core.export.layeredfs import (
     _recover_leftover_backups,
     collect_translations,
     export_mod,
+    region_twins,
     safe_mod_name,
 )
 from nxceviri.core.formats import registry
@@ -954,3 +955,73 @@ def test_export_refuses_when_written_file_gains_or_loses_rows(
     assert "satır kümesi" in caught.value.message
     assert "/(ghost_key)" in caught.value.message
     assert not dest.exists()  # hedefte hiçbir şey bırakılmadı
+
+
+# --- aynı dilin başka bölge klasörü (konsol "English (UK)" ise oyun EU/EUen okur) ----------------------------------
+
+_TWIN_US_A = nxbuild.build_msbt([("Start", ["Start Game"]), ("Quit", ["Quit"])])
+_TWIN_EU_A = nxbuild.build_msbt([("Start", ["Start Game"]), ("Quit", ["Exit"])])  # UK metni bir satırda farklı
+_TWIN_US_B = nxbuild.build_msbt([("Only", ["Only in US"])])
+_TWIN_EU_B = nxbuild.build_msbt([("Other", ["Other keys"])])  # etiketler uyuşmuyor
+
+
+def test_region_twins() -> None:
+    files = {
+        "mesg/US/USen/a.msbt": 0,
+        "mesg/EU/EUen/a.msbt": 0,
+        "mesg/EU/EUfr/a.msbt": 0,
+        "mesg/US/USfr/a.msbt": 0,
+        "mesg/EU/EUen/b.msbt": 0,
+        "other/EU/EUen/a.msbt": 0,
+    }
+    assert region_twins("mesg/US/USen/a.msbt", files) == ["mesg/EU/EUen/a.msbt"]
+    assert region_twins("mesg/US/USfr/a.msbt", files) == ["mesg/EU/EUfr/a.msbt"]
+    assert region_twins("Message/Ana_Menü.msbt", files) == []
+
+
+def test_export_writes_translations_to_the_other_region_folder(game: GameFiles, tmp_path: Path) -> None:
+    files = {
+        "mesg/US/USen/a.msbt": _TWIN_US_A,
+        "mesg/EU/EUen/a.msbt": _TWIN_EU_A,
+        "mesg/US/USen/b.msbt": _TWIN_US_B,
+        "mesg/EU/EUen/b.msbt": _TWIN_EU_B,
+    }
+    base = nxbuild.build_package(
+        game.keys, kind="base", title_id=BASE_TID, application_id=BASE_TID, version=0, romfs_files=files
+    )
+    nsp = tmp_path / "Bolge Oyunu.nsp"
+    nsp.write_bytes(base.nsp)
+    inputs = Inputs((nsp,), load_keys(game.keys_path))
+    report = scan_sources(inputs, TaskContext())
+    only_us = [e.path for e in report.entries if "/US/" in e.path and e.path.endswith(".msbt")]
+    project = Project.new()
+    project.import_texts(extract_texts(inputs, report, TaskContext(), only_paths=only_us).files)
+    rows = {(r.file, r.key): r for r in project.translation_rows()}
+    project.set_translations(
+        [
+            (rows[("mesg/US/USen/a.msbt", "Start")].id, "Oyunu Başlat"),
+            (rows[("mesg/US/USen/a.msbt", "Quit")].id, "Çık"),
+            (rows[("mesg/US/USen/b.msbt", "Only")].id, "Yalnızca ABD'de"),
+        ]
+    )
+    dest = tmp_path / "Bolge Modu"
+    result = export_mod(
+        inputs,
+        _refs(project),
+        project.translation_rows(),
+        options=ExportOptions(LAYOUT_ATMOSPHERE, dest, "Bolge Modu", ""),
+        info=INFO,
+    )
+    romfs = dest / "atmosphere" / "contents" / f"{BASE_TID:016X}" / "romfs" / "mesg"
+
+    def texts(rel: str) -> dict[str, str]:
+        return {e.key: e.source for e in MsbtPlugin().extract((romfs / rel).read_bytes())}
+
+    assert texts("US/USen/a.msbt") == {"Start": "Oyunu Başlat", "Quit": "Çık"}
+    # EUen ikizi: aynı çeviri yazılır; ikizin kendi metni (Exit) projedeki kaynakla uyuşmadığı için orijinal kalır.
+    eu = texts("EU/EUen/a.msbt")
+    assert eu["Start"] == "Oyunu Başlat"
+    assert eu["Quit"] in {"Exit", "Çık"}
+    # Etiketleri uyuşmayan ikiz yazılmaz ve uyarı verilir.
+    assert not (romfs / "EU/EUen/b.msbt").exists()
+    assert any("mesg/EU/EUen/b.msbt" in w for w in result.warnings)
