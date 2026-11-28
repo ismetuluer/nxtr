@@ -17,6 +17,7 @@ dosyaları yalnızca okunur.
 
 from __future__ import annotations
 
+import difflib
 import logging
 import os
 import re
@@ -444,6 +445,22 @@ def _twin_keys_match(original: bytes, group: list[TextFileRef], translations: Ma
     return True
 
 
+def _adapt_to_twin(translation: str, source: str, twin_source: str) -> str:
+    """Kaynağı ikizinkinden farklı satırın çevirisini ikizin sözcüklerine uyarlar.
+
+    İki kaynak arasında tek sözcüğün başka sözcükle değiştiği yerler (ör. `Heaven` → `Paradise`, `Soccer` →
+    `Football`) çeviride aynen geçiyorsa değiştirilir; geçmiyorsa (çeviri o sözcüğü başka söylüyor) çeviri olduğu gibi
+    kalır. Böylece bölge adı farkı yüzünden satır çevrilmemiş kalmaz."""
+    tokens = (re.findall(r"\S+|\s+", source), re.findall(r"\S+|\s+", twin_source))
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, *tokens, autojunk=False).get_opcodes():
+        if op != "replace" or i2 - i1 != 1 or j2 - j1 != 1:
+            continue
+        old, new = tokens[0][i1].strip(".,!?;:\"'"), tokens[1][j1].strip(".,!?;:\"'")
+        if old and new and old in translation:
+            translation = translation.replace(old, new)
+    return translation
+
+
 def _add_region_twins(
     groups: dict[tuple[str, str], list[TextFileRef]],
     trees: Mapping[str, ContentTree],
@@ -452,9 +469,11 @@ def _add_region_twins(
 ) -> set[tuple[str, str]]:
     """Çevrilen dosyaların başka bölge klasöründeki ikizlerini `groups`a ekler; eklenenlerin anahtarlarını döndürür.
 
-    İkiz, aynı çeviriyle ama kendi orijinali üzerine yazılır (kaynağı projedekinden farklı satırlar o bölgenin
-    metninde kalır). Projede kendi çevirisi olan dil klasörüne dokunulmaz."""
+    İkiz kendi orijinali üzerine yazılır. Kaynağı projedekinden farklı satırlar (ör. `Rhythm Heaven` yerine `Rhythm
+    Paradise`) da çevrilir: çeviri ikizin sözcüklerine uyarlanır ve bilgi dosyasına sayısı yazılır. Projede kendi
+    çevirisi olan dil klasörüne dokunulmaz."""
     added: set[tuple[str, str]] = set()
+    adapted: dict[str, int] = {}
     for (title_id, top), group in list(groups.items()):
         tree = trees.get(title_id)
         if tree is None or any(is_psb_archive_path(ref.path) or is_pak_path(top) for ref in group):
@@ -465,17 +484,53 @@ def _add_region_twins(
             twin_refs = []
             for ref in group:
                 twin_path = twin + ref.path[len(top) :]
-                translations[twin_path] = translations[ref.path]
+                twin_translations = dict(translations[ref.path])
                 if ref.path in result.soft_keys:
                     result.soft_keys[twin_path] = result.soft_keys[ref.path]
                 if ref.path in result.reordered_keys:
                     result.reordered_keys[twin_path] = result.reordered_keys[ref.path]
-                if ref.path in result.expected_sources:
-                    result.expected_sources[twin_path] = result.expected_sources[ref.path]
+                expected = result.expected_sources.get(ref.path)
+                if expected is not None:
+                    twin_expected = dict(expected)
+                    count = _adapt_twin_rows(tree, ref, twin_path, twin_translations, twin_expected)
+                    result.expected_sources[twin_path] = twin_expected
+                    if count:
+                        adapted[twin] = adapted.get(twin, 0) + count
+                translations[twin_path] = twin_translations
                 twin_refs.append(TextFileRef(twin_path, ref.title_id, ref.format))
             groups[(title_id, twin)] = twin_refs
             added.add((title_id, twin))
+    for twin, count in sorted(adapted.items()):
+        result.extra_notes.append(
+            f"{twin}: kaynak metni ABD klasöründekinden farklı {count} satır, çevirisi uyarlanarak yazıldı."
+        )
     return added
+
+
+def _adapt_twin_rows(
+    tree: ContentTree,
+    ref: TextFileRef,
+    twin_path: str,
+    twin_translations: dict[str, str],
+    twin_expected: dict[str, str],
+) -> int:
+    """İkizin kendi kaynağı projedekinden farklı satırların çevirisini uyarlar; uyarlanan satır sayısı."""
+    plugin = plugin_for_kind(ref.format, ref.title_id)
+    if plugin is None or nested.SEPARATOR in ref.path or twin_path not in tree.view.files:
+        return 0
+    try:
+        fresh = {e.key: e.source for e in plugin.extract(tree.view.open(twin_path).read_all())}
+    except NxError:
+        return 0
+    count = 0
+    for key in list(twin_translations):
+        known, own = twin_expected.get(key), fresh.get(key)
+        if known is None or own is None or own == known:
+            continue
+        twin_translations[key] = _adapt_to_twin(twin_translations[key], known, own)
+        twin_expected[key] = own
+        count += 1
+    return count
 
 
 def exefs_patch_path(layout: str, title_id: str, mod_name: str, build_id: str) -> Path:

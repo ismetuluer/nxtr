@@ -434,7 +434,13 @@ def _install_cff(font: TTFont, name: str, contours: list[Contour], advance: floa
             fd_index = top.FDSelect.gidArray[base_gid]
             private = top.FDArray[fd_index].Private
         name = f"cid{_next_cid(top):05d}"
-    pen = T2CharStringPen(round(advance), font.getGlyphSet())
+    # Charstring'in ilk sayısı mutlak genişlik değil, Private sözlüğünün `nominalWidthX`'ine göre farktır
+    # (varsayılan genişlikteki glifte hiç yazılmaz). Mutlak değer yazılırsa oyunun yazı motoru harfi
+    # nominalWidthX kadar fazla geniş sayar ve her yeni harfin ardında boşluk kalır.
+    width = round(advance)
+    default = getattr(private, "defaultWidthX", 0)
+    nominal = getattr(private, "nominalWidthX", 0)
+    pen = T2CharStringPen(None if width == default else width - nominal, font.getGlyphSet())
     _replay(contours, pen)
     charstring = pen.getCharString(private, cff.GlobalSubrs)
     chars.charStrings[name] = len(chars.charStringsIndex)

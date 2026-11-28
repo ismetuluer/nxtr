@@ -959,8 +959,10 @@ def test_export_refuses_when_written_file_gains_or_loses_rows(
 
 # --- aynı dilin başka bölge klasörü (konsol "English (UK)" ise oyun EU/EUen okur) ----------------------------------
 
-_TWIN_US_A = nxbuild.build_msbt([("Start", ["Start Game"]), ("Quit", ["Quit"])])
-_TWIN_EU_A = nxbuild.build_msbt([("Start", ["Start Game"]), ("Quit", ["Exit"])])  # UK metni bir satırda farklı
+_TWIN_US_A = nxbuild.build_msbt([("Start", ["Start Game"]), ("Quit", ["Quit"]), ("Name", ["Rhythm Heaven is fun"])])
+_TWIN_EU_A = nxbuild.build_msbt(  # UK metni iki satırda farklı
+    [("Start", ["Start Game"]), ("Quit", ["Exit"]), ("Name", ["Rhythm Paradise is fun"])]
+)
 _TWIN_US_B = nxbuild.build_msbt([("Only", ["Only in US"])])
 _TWIN_EU_B = nxbuild.build_msbt([("Other", ["Other keys"])])  # etiketler uyuşmuyor
 
@@ -1001,6 +1003,7 @@ def test_export_writes_translations_to_the_other_region_folder(game: GameFiles, 
         [
             (rows[("mesg/US/USen/a.msbt", "Start")].id, "Oyunu Başlat"),
             (rows[("mesg/US/USen/a.msbt", "Quit")].id, "Çık"),
+            (rows[("mesg/US/USen/a.msbt", "Name")].id, "Rhythm Heaven eğlenceli"),
             (rows[("mesg/US/USen/b.msbt", "Only")].id, "Yalnızca ABD'de"),
         ]
     )
@@ -1017,11 +1020,10 @@ def test_export_writes_translations_to_the_other_region_folder(game: GameFiles, 
     def texts(rel: str) -> dict[str, str]:
         return {e.key: e.source for e in MsbtPlugin().extract((romfs / rel).read_bytes())}
 
-    assert texts("US/USen/a.msbt") == {"Start": "Oyunu Başlat", "Quit": "Çık"}
-    # EUen ikizi: aynı çeviri yazılır; ikizin kendi metni (Exit) projedeki kaynakla uyuşmadığı için orijinal kalır.
-    eu = texts("EU/EUen/a.msbt")
-    assert eu["Start"] == "Oyunu Başlat"
-    assert eu["Quit"] in {"Exit", "Çık"}
+    assert texts("US/USen/a.msbt") == {"Start": "Oyunu Başlat", "Quit": "Çık", "Name": "Rhythm Heaven eğlenceli"}
+    # EUen ikizi: kaynağı ABD'dekinden farklı satırlar da çevrilir (İngilizce kalmaz); bölgenin adı uyarlanır.
+    assert texts("EU/EUen/a.msbt") == {"Start": "Oyunu Başlat", "Quit": "Çık", "Name": "Rhythm Paradise eğlenceli"}
+    assert any("EU/EUen" in note and "2" in note for note in result.extra_notes)
     # Etiketleri uyuşmayan ikiz yazılmaz ve uyarı verilir.
     assert not (romfs / "EU/EUen/b.msbt").exists()
     assert any("mesg/EU/EUen/b.msbt" in w for w in result.warnings)

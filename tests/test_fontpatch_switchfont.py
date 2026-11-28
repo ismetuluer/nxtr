@@ -14,6 +14,7 @@ import pytest
 import zstandard as zstd
 from fontTools.cffLib import FDArrayIndex, FDSelect, FontDict
 from fontTools.fontBuilder import FontBuilder
+from fontTools.misc.psCharStrings import T2WidthExtractor
 from fontTools.pens.boundsPen import BoundsPen
 from fontTools.pens.t2CharStringPen import T2CharStringPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
@@ -50,7 +51,7 @@ def _draw(pen: object, rects: list[tuple[int, int, int, int]]) -> None:
         pen.closePath()  # type: ignore[attr-defined]
 
 
-def make_font(glyf: bool = True) -> bytes:
+def make_font(glyf: bool = True, nominal: int = 0) -> bytes:
     """Türkçe harfleri içermeyen küçük bir font (glyf ya da CFF)."""
     order = [".notdef", "space", *RECTS]
     cmap = {32: "space", **{ord(ch): ch for ch in RECTS}}
@@ -71,10 +72,10 @@ def make_font(glyf: bool = True) -> bytes:
     else:
         charstrings = {}
         for name in order:
-            pen = T2CharStringPen(metrics[name][0], None)
+            pen = T2CharStringPen(metrics[name][0] - nominal, None)  # charstring genişliği nominalWidthX'e göredir
             _draw(pen, RECTS.get(name, (250, []))[1])
             charstrings[name] = pen.getCharString()
-        fb.setupCFF("TestFont", {"FullName": "TestFont"}, charstrings, {"defaultWidthX": 0, "nominalWidthX": 0})
+        fb.setupCFF("TestFont", {"FullName": "TestFont"}, charstrings, {"defaultWidthX": 0, "nominalWidthX": nominal})
     fb.setupHorizontalMetrics(metrics)
     fb.setupHorizontalHeader(ascent=800, descent=-200)
     fb.setupNameTable({"familyName": "TestFont", "styleName": "Regular"})
@@ -85,9 +86,9 @@ def make_font(glyf: bool = True) -> bytes:
     return out.getvalue()
 
 
-def make_cid_font() -> bytes:
+def make_cid_font(nominal: int = 0) -> bytes:
     """Aynı fontun CID anahtarlı CFF sürümü: charset `cidNNNNN`, FDArray/FDSelect dolu."""
-    font = TTFont(io.BytesIO(make_font(glyf=False)))
+    font = TTFont(io.BytesIO(make_font(glyf=False, nominal=nominal)))
     # Tembel açılan tablolar glif sırasından ad üretir: yeniden adlandırmadan ÖNCE yüklenmeli.
     hmtx = font["hmtx"]
     metrics = dict(hmtx.metrics)
@@ -194,6 +195,27 @@ def test_cid_cff_font_gets_turkish_letters() -> None:
     assert "vmtx" not in font or all(name in font["vmtx"].metrics for name in new_cids)
     bounds = outlines(patched)
     assert all(bounds[letter] is not None for letter in ALL), bounds
+    font.close()
+
+
+def test_cid_cff_new_glyph_width_is_relative_to_nominal_width() -> None:
+    """Charstring genişliği `nominalWidthX`'e göre yazılır: yeni harfin gerçek ilerleme genişliği hmtx'e eşit olmalı.
+
+    Mutlak genişlik yazılırsa oyunun yazı motoru (charstring'i okuyan) harfi nominalWidthX kadar geniş sayar ve her
+    ş/ğ'nin ardında boşluk kalır."""
+    nominal = 300
+    sfnt = make_cid_font(nominal)
+    _header, patched, _key = switchfont.unwrap(switchfont.patch_font(wrap(sfnt)).data)
+    font = TTFont(io.BytesIO(patched))
+    top = font["CFF "].cff.topDictIndex[0]
+    cmap = font.getBestCmap()
+    for letter in ALL:
+        name = cmap[ord(letter)]
+        charstring = top.CharStrings[name]
+        private = top.FDArray[top.FDSelect[top.CharStrings.charStrings[name]]].Private
+        extractor = T2WidthExtractor([], [], private.nominalWidthX, private.defaultWidthX)
+        extractor.execute(charstring)
+        assert extractor.width == font["hmtx"][name][0], (letter, extractor.width, font["hmtx"][name][0])
     font.close()
 
 
