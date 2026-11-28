@@ -4,7 +4,21 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/), sürümleme [Se
 
 ## [Yayınlanmamış]
 
+## [0.79.4] — 2026-11-28 — İçe aktarma kararlı, öneriler daha isabetli
+
+### Eklendi
+- **Kontrol Et sağ tık menüsüne “Satırları yeniden böl”:** satır sınırını aşan, sayfaya sığmayan, kötü bölünmüş
+  ya da satır sonu içeren seçili satırlar yeniden bölünür ve liste yeniden denetlenir.
+
 ### Düzeltildi
+- **Dış içe aktarma tek seferde bitmiyordu:** orijinali aynı olan satırlar (aynı cümlenin birkaç yerde geçmesi) her
+  içe aktarmada farklı satıra yazılıyor, her turda yeni düzeltmeler çıkıyordu. Artık eşleştirme üç aşamalıdır
+  (orijinal + çeviri + grup, orijinal + çeviri, orijinal + grup); aynı orijinalli satırlar grupla kararlı eşleşir ve
+  ikinci turda değişiklik çıkmaz. İçeriği birebir aynı kopya dosya (`… (1).xlsx`) artık listeye eklenmez, pencerede
+  bildirilir; eklenseydi yüzlerce sahte “eşleşmedi” satırı üretiyordu.
+- **Yanlış “Türkçe harf eksik” önerileri:** özel adlar ve kaynaktaki sözcükten türeyen kelimeler (Barıştanın,
+  Biş, Böb, Glüteni, Kıhı gibi uydurma adaylar), kaynaktan ekli alıntılar, zaten Türkçe harf içeren satırlardaki
+  kelimeler ve tekrarlanan kahkaha/ünlemler artık düzeltme olarak önerilmez.
 - Mod, aynı dilin başka bölge klasörüne de yazılır (`US/USen` → `EU/EUen`). Bu davranış 0.31.16'da vardı ama depo
   taşınırken kaybolmuştu: konsolu "English (UK)" olan kullanıcıda oyun `EU/EUen` okuduğu için mod hiç görünmüyordu.
   İkiz dosya kendi orijinali üzerine yazılır; etiketleri uyuşmayan ikiz yazılmaz, uyarı verilir.

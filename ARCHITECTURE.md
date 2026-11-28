@@ -1656,3 +1656,12 @@ Ayrıntılı tasarım: `docs/superpowers/specs/2026-11-01-diger-sayfalar-design.
     adlı dosya dışlanmaz. Eski izle (`LEGACY_FINGERPRINT_EXCLUDED`) verilmiş onay, şimdiki iz de tutuyorsa
     `PluginTrust.is_trusted` içinde bir kez yeni ize yazılır; kod değiştiyse eski iz de tutmaz. Eklentisi olmayan
     oyunda iki dosya oyun klasöründe durur (depoya girmez).
+255. **İçe aktarmada orijinali aynı satırlar grupla eşlenir (2026-11-28):** karar 253'ün iki geçişi, aynı orijinalin
+    projede birkaç kez geçtiği durumda yetmiyordu: dosyadaki grup etiketi güvenilmez olduğundan satırlar her turda
+    farklı kardeşe yazılıyor, her içe aktarma yeni değişiklik üretiyordu. `plan_import` şimdi sırayla üçlü eşleşme
+    (orijinal + çeviri + grup, tüm satırlar için), çift eşleşme, `match_group` (aynı orijinal ve grup, çeviriye
+    bakmadan ilk boş satır) ve son olarak `match_loose` uygular; belirsiz adaylar (farklı mevcut çeviri) bilinçli olarak
+    tahmin edilmez. İçeriği birebir aynı dosya (`(1)` kopyası) içe aktarma penceresinde eklenmez. `asciitr`
+    harf onarımı kaynak sözcükten türeyen, kaynakta aynen geçen, yankı/kahkaha ve zaten Türkçe harfli satırlardaki
+    adayları reddeder (sözlük sahte adayları kabul ediyordu). Kontrol Et'in sağ tık menüsü “Satırları yeniden böl”
+    sunar (`_LINE_KINDS`).

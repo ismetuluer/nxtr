@@ -1,6 +1,7 @@
-# HANDOFF — oturum devri (2026-11-26, 0.79.3)
+# HANDOFF — oturum devri (2026-11-28, 0.79.4)
 
 ## Durum
+- **Sürüm 0.79.4** (2026-11-28; CHANGELOG 0.79.4, karar 255): içe aktarma eşleştirmesi üç aşamalı (`_TxtMatcher.match_exact(with_group=…)`, `match_group`, `match_loose`; aynı orijinalli satırlar grupla kararlı), içeriği aynı kopya dosya eklenmez (`import_dialog.add_files`); `asciitr` kaynak sözcük/yankı/Türkçe harfli satır korumaları; Kontrol Et menüsünde “Satırları yeniden böl” (`qa_page.reflow_requested`); mod aynı dilin başka bölge klasörüne de yazılır.
 - **Sürüm 0.79.3** (2026-11-26; CHANGELOG 0.79.3, karar 254): eklenti `NOT.md`'si oyunun haritası (sabit bölümler, onay parmak izine girmez; eski izle verilmiş onay trust.PluginTrust.is_trusted içinde bir kez taşınır), günlükte eklenti dışı betikler ve cihaz sonuçları; rehber ve skill'ler haritayı önce okutur, bulguyu anında yazdırır; oyunlar arası dersler `sorun-giderme.md` G tablosu, `grafik.md`, `font.md`; `istemler.md` 1b devir kartı.
 - **Sürüm 0.79.2** (2026-11-25; CHANGELOG 0.79.2, karar 253): içe aktarma eşleştirmesi iki geçişli (`_TxtMatcher.match_exact`, sonra `match_loose`; gevşek yol çeviriyle aramada orijinali uyan satırla sınırlı).
 - **Sürüm 0.79.1** (2026-11-25; CHANGELOG 0.79.1, karar 252): 0.79.0 paketi açılmıyordu (archspec verisi eksik; NXTR.spec collect_all), release.yml artık `--paket-denetimi` ile .exe'yi denetler; asciitr ses uyumu ve camelCase/uzatma eleği (Bloom yanlış olumluları).
