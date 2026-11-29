@@ -486,12 +486,16 @@ def _over_ascent(font: TTFont, letter: str, contours: list[Contour]) -> str | No
     return None
 
 
-def patch_font(data: bytes, letters: str = PATCHABLE, allow_cjk: bool = False) -> FontPatchResult:
+def patch_font(
+    data: bytes, letters: str = PATCHABLE, allow_cjk: bool = False, *, inherit_kerning: bool = True
+) -> FontPatchResult:
     """`letters` içinde fontta olmayan ve türetilebilen harfleri ekler; hiçbiri eklenemezse özgün baytlar döner.
 
     Yeni glifler taban harflerinin kerning çiftlerini devralır; kerning'li font derlenemezse yama kerning'siz
-    yeniden yapılır ve bu `notes`'ta bildirilir.
+    yeniden yapılır ve bu `notes`'ta bildirilir. `inherit_kerning=False` ise kerning'e hiç dokunulmaz.
     """
+    if not inherit_kerning:
+        return _patch(data, letters, allow_cjk, kerning=False)
     try:
         return _patch(data, letters, allow_cjk, kerning=True)
     except _KerningCompileError as exc:

@@ -107,7 +107,9 @@ def wrap(header: bytes, sfnt: bytes, key: bytes, compress: bool = True) -> bytes
 def patch_font(data: bytes, letters: str = ttf.PATCHABLE) -> FontPatchResult:
     """`.zs` fontuna eksik Türkçe harfleri ekler; eklenemeyenler raporda döner."""
     header, sfnt, key = unwrap(data)
-    result = ttf.patch_font(sfnt, letters, allow_cjk=True)
+    # Kerning aktarılmaz: oyunun yazı motoru (nn::fontll) kerning'li yamalı fontu (FOT-CaratStd-UB) yükleyemeyip
+    # bütün yazıyı kare çiziyordu; aynı yama kerning'siz çalıştı. Yeni harfler yalnızca ince ayarsız kalır.
+    result = ttf.patch_font(sfnt, letters, allow_cjk=True, inherit_kerning=False)
     if not result.added:
         return FontPatchResult(data, "", dict(result.skipped))
     packed = wrap(header, result.data, key, compress=is_compressed(data))

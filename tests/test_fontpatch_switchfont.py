@@ -231,6 +231,20 @@ def test_cid_cff_cidcount_covers_new_cids() -> None:
     font.close()
 
 
+def test_switch_font_patch_does_not_touch_kerning(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Switch fontlarında yeni harflere kerning kopyalanmaz: kerning'li bir oyun fontunda (`FOT-CaratStd-UB`)
+    kopyalanan çiftlerle yamalı font oyunda yüklenip bütün yazıyı kare çiziyordu; kerning'siz yama çalıştı."""
+
+    def forbidden(font: object, bases: object) -> list[str]:
+        raise AssertionError("kerning aktarımı çağrıldı")
+
+    monkeypatch.setattr("nxceviri.core.fontpatch.kerning.inherit", forbidden)
+    result = switchfont.patch_font(wrap(make_cid_font()))
+    assert result.added == ALL
+    # Aktarım denenirse hata yutulur ve bu not düşer: not yoksa aktarım hiç denenmemiştir.
+    assert not any(note.startswith("kerning aktarılamadı") for note in result.notes), result.notes
+
+
 def test_second_patch_returns_original_bytes() -> None:
     once = switchfont.patch_font(wrap(make_font()))
     twice = switchfont.patch_font(once.data)

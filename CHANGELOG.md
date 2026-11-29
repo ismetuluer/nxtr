@@ -11,6 +11,9 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/), sürümleme [Se
   ya da satır sonu içeren seçili satırlar yeniden bölünür ve liste yeniden denetlenir.
 
 ### Düzeltildi
+- Switch fontlarına eklenen harflere artık kerning (harf arası ince ayar) kopyalanmaz. Kerning'li bir oyun fontunda
+  (`FOT-CaratStd-UB`) kopyalanan çiftlerle yamalı font oyunda bütün yazıyı kare çiziyordu (Frizbi Köpeği başlığı); aynı
+  yama kerning'siz çalıştı. `ttf.patch_font(inherit_kerning=False)` ile; Unity/TTF yolu eskisi gibi devralır.
 - Switch CFF fontlarına harf eklenince `CIDCount` güncellenmiyordu (yeni CID, sayının dışında kalıyordu); oyunun yazı
   motoru bu sayıyla dizi boyutladığı için yeni harfler yanlış ölçülebiliyordu. Artık en büyük CID'den büyük tutulur.
 - **Dış içe aktarma tek seferde bitmiyordu:** orijinali aynı olan satırlar (aynı cümlenin birkaç yerde geçmesi) her
