@@ -433,7 +433,10 @@ def _install_cff(font: TTFont, name: str, contours: list[Contour], advance: floa
         if base_gid is not None and getattr(top, "FDSelect", None) is not None:
             fd_index = top.FDSelect.gidArray[base_gid]
             private = top.FDArray[fd_index].Private
-        name = f"cid{_next_cid(top):05d}"
+        cid = _next_cid(top)
+        name = f"cid{cid:05d}"
+        # CIDCount en büyük CID'den büyük kalmalı: CID ile dizilen tablolar bu sayıyla boyutlanır.
+        top.CIDCount = max(int(getattr(top, "CIDCount", 0)), cid + 1)
     # Charstring'in ilk sayısı mutlak genişlik değil, Private sözlüğünün `nominalWidthX`'ine göre farktır
     # (varsayılan genişlikteki glifte hiç yazılmaz). Mutlak değer yazılırsa oyunun yazı motoru harfi
     # nominalWidthX kadar fazla geniş sayar ve her yeni harfin ardında boşluk kalır.

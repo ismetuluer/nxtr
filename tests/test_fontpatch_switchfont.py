@@ -219,6 +219,18 @@ def test_cid_cff_new_glyph_width_is_relative_to_nominal_width() -> None:
     font.close()
 
 
+def test_cid_cff_cidcount_covers_new_cids() -> None:
+    """`CIDCount`, en büyük CID'den büyük olmalı: oyunun yazı motoru CID ile dizilenen tabloları bu sayıyla boyutlar;
+    yeni harfin CID'i sınırın dışında kalırsa harf yanlış ölçülür (ardındaki harfin üstüne biner)."""
+    sfnt = make_cid_font()
+    _header, patched, _key = switchfont.unwrap(switchfont.patch_font(wrap(sfnt)).data)
+    font = TTFont(io.BytesIO(patched))
+    top = font["CFF "].cff.topDictIndex[0]
+    biggest = max(int(str(n)[3:]) for n in top.charset if str(n).startswith("cid"))
+    assert top.CIDCount > biggest
+    font.close()
+
+
 def test_second_patch_returns_original_bytes() -> None:
     once = switchfont.patch_font(wrap(make_font()))
     twice = switchfont.patch_font(once.data)

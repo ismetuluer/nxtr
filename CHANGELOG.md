@@ -11,6 +11,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/), sürümleme [Se
   ya da satır sonu içeren seçili satırlar yeniden bölünür ve liste yeniden denetlenir.
 
 ### Düzeltildi
+- Switch CFF fontlarına harf eklenince `CIDCount` güncellenmiyordu (yeni CID, sayının dışında kalıyordu); oyunun yazı
+  motoru bu sayıyla dizi boyutladığı için yeni harfler yanlış ölçülebiliyordu. Artık en büyük CID'den büyük tutulur.
 - **Dış içe aktarma tek seferde bitmiyordu:** orijinali aynı olan satırlar (aynı cümlenin birkaç yerde geçmesi) her
   içe aktarmada farklı satıra yazılıyor, her turda yeni düzeltmeler çıkıyordu. Artık eşleştirme üç aşamalıdır
   (orijinal + çeviri + grup, orijinal + çeviri, orijinal + grup); aynı orijinalli satırlar grupla kararlı eşleşir ve
