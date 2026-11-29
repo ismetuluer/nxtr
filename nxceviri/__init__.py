@@ -1,3 +1,3 @@
 """NXTR (eski adıyla NX Çeviri Stüdyosu)."""
 
-__version__ = "0.79.4"
+__version__ = "0.79.5"

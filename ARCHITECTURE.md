@@ -1665,3 +1665,12 @@ Ayrıntılı tasarım: `docs/superpowers/specs/2026-11-01-diger-sayfalar-design.
     harf onarımı kaynak sözcükten türeyen, kaynakta aynen geçen, yankı/kahkaha ve zaten Türkçe harfli satırlardaki
     adayları reddeder (sözlük sahte adayları kabul ediyordu). Kontrol Et'in sağ tık menüsü “Satırları yeniden böl”
     sunar (`_LINE_KINDS`).
+256. **Switch font yaması oyunun yazı motoruna uyarlanır (2026-11-29):** oyun `nn::fontll::ScalableFontEngine` ile CFF
+    fontlarını okur; cihaz denemesinde üç ayrı biçimde bozuldu. (1) Yeni harfin charstring genişliği mutlak yazılıyordu,
+    motor `nominalWidthX` ile topladığından harfin ardında boşluk kalıyordu: genişlik `width - nominalWidthX` (varsayılana
+    eşitse hiç) yazılır. (2) CID anahtarlı fontta `CIDCount` yeni CID'nin altında kalıyordu: en büyük CID'den büyük tutulur.
+    (3) Kerning'li bir fontta (`FOT-CaratStd-UB`) kopyalanan kerning çiftleri yamalı fontun bütün yazıyı kare çizmesine yol
+    açtı (A/B/C deneyiyle doğrulandı: özgün font yalnızca eksik harfi, yamalı font hepsini kare çizdi, kerning'siz yama
+    düzgündü); nedeni çözülemedi, bu yüzden `switchfont` kerning aktarmaz (`inherit_kerning=False`), Unity/TTF yolu devralmayı
+    sürdürür. Bölge ikizi (`EU/EUen`) yazımı kaynağı farklı satırları da çevirir: iki kaynak arasında tek sözcüğün
+    değiştiği yerler (`Heaven` → `Paradise`) çeviride aynen geçiyorsa uyarlanır.

@@ -4,6 +4,25 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/), sürümleme [Se
 
 ## [Yayınlanmamış]
 
+## [0.79.5] — 2026-11-29 — Switch yazı tipi yaması ve bölge ikizi düzeltmeleri
+
+Rhythm Paradise Groove'un cihaz denemesinde (albüm görüntüleri) bulunan üç yazı tipi sorunu ve bir eksik çeviri.
+
+### Düzeltildi
+- **ş, ğ, Ş, Ğ, İ harflerinin ardında boşluk kalıyordu:** Switch CFF fontlarına eklenen harfin şekil verisinin ilk sayısı
+  `nominalWidthX`'e göre fark olmalıyken mutlak genişlik yazılıyordu (oyunun yazı motoru tablo ölçüsünü değil bu sayıyı
+  okur). Genişlik artık Private sözlüğüne göre kodlanır.
+- **Kalın menü yazısında ş yanındaki harfle çakışıyordu:** Switch CFF fontlarına harf eklenince `CIDCount`
+  güncellenmiyordu (yeni CID sayının dışında kalıyordu); oyunun yazı motoru bu sayıyla dizi boyutladığı için yeni harfler
+  yanlış ölçülebiliyordu. Artık en büyük CID'den büyük tutulur.
+- **Bazı başlıklar bütün harfleriyle kare görünüyordu (Frizbi Köpeği):** Switch fontlarına eklenen harflere artık kerning
+  (harf arası ince ayar) kopyalanmaz. Kerning'li bir oyun fontunda (`FOT-CaratStd-UB`) kopyalanan çiftlerle yamalı font
+  oyunda bütün yazıyı kare çiziyordu; aynı yama kerning'siz çalıştı (cihazda doğrulandı). `ttf.patch_font`'a
+  `inherit_kerning` seçeneği eklendi; Switch yolu kapatır, Unity/TTF yolu eskisi gibi devralır.
+- **Bölge ikizinde İngilizce kalan satırlar:** `EU/EUen` kopyasında kaynağı ABD metninden farklı satırlar (Rhythm Heaven
+  → Rhythm Paradise, Soccer → Football) çevrilmeden kalıyordu. Çeviri ikizin sözcüklerine uyarlanarak yazılır; uyarlanan
+  satırların sayısı bilgi dosyasına eklenir.
+
 ## [0.79.4] — 2026-11-28 — İçe aktarma kararlı, öneriler daha isabetli
 
 ### Eklendi
@@ -11,11 +30,6 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/), sürümleme [Se
   ya da satır sonu içeren seçili satırlar yeniden bölünür ve liste yeniden denetlenir.
 
 ### Düzeltildi
-- Switch fontlarına eklenen harflere artık kerning (harf arası ince ayar) kopyalanmaz. Kerning'li bir oyun fontunda
-  (`FOT-CaratStd-UB`) kopyalanan çiftlerle yamalı font oyunda bütün yazıyı kare çiziyordu (Frizbi Köpeği başlığı); aynı
-  yama kerning'siz çalıştı. `ttf.patch_font(inherit_kerning=False)` ile; Unity/TTF yolu eskisi gibi devralır.
-- Switch CFF fontlarına harf eklenince `CIDCount` güncellenmiyordu (yeni CID, sayının dışında kalıyordu); oyunun yazı
-  motoru bu sayıyla dizi boyutladığı için yeni harfler yanlış ölçülebiliyordu. Artık en büyük CID'den büyük tutulur.
 - **Dış içe aktarma tek seferde bitmiyordu:** orijinali aynı olan satırlar (aynı cümlenin birkaç yerde geçmesi) her
   içe aktarmada farklı satıra yazılıyor, her turda yeni düzeltmeler çıkıyordu. Artık eşleştirme üç aşamalıdır
   (orijinal + çeviri + grup, orijinal + çeviri, orijinal + grup); aynı orijinalli satırlar grupla kararlı eşleşir ve
