@@ -1674,3 +1674,12 @@ Ayrıntılı tasarım: `docs/superpowers/specs/2026-11-01-diger-sayfalar-design.
     düzgündü); nedeni çözülemedi, bu yüzden `switchfont` kerning aktarmaz (`inherit_kerning=False`), Unity/TTF yolu devralmayı
     sürdürür. Bölge ikizi (`EU/EUen`) yazımı kaynağı farklı satırları da çevirir: iki kaynak arasında tek sözcüğün
     değiştiği yerler (`Heaven` → `Paradise`) çeviride aynen geçiyorsa uyarlanır.
+257. **Dış dosya bağlam sütunları, her seferinde kaydetme seçimi ve depo eklentileri (2026-12-31):** dış redaksiyon,
+    dış çeviri ve bulgu tablolarına (TXT/XLSX) salt okunur `anahtar` (`row_key`) ve `durum` (`row_status`) sütunları
+    eklendi (6 sütun; bulgularda 7 sütun). `_TxtMatcher` içe aktarmada önce `(orijinal, çeviri, anahtar)` sonra
+    `(orijinal, anahtar)` ile eşleştirir ve anahtarla hedeflenen satırı aynı içerikli başka anahtarlı kardeşlere
+    yaymaz; eski 3/4 sütunlu dosyalarla uyumluluk korunur. `ExchangeController._export_external` artık her seferinde
+    son seçimleri hatırlayan `CsvExportDialog`'u (sağ tıkta `prefer_selected=True`) ve kaydetme konumunu açar.
+    Kullanıcı eklentileri (`eklentiler/`, 18 eklenti) ürün sahibinin kararıyla depoya dahil edildi; `pyproject.toml`
+    `[tool.ruff]` `extend-exclude = ["eklentiler"]` ile çekirdek kalite kapısı korunur, `teshis-raporu.md`
+    `.gitignore`'a eklendi.

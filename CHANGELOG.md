@@ -4,6 +4,23 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/), sürümleme [Se
 
 ## [Yayınlanmamış]
 
+## [0.79.6] — 2026-12-31 — Dış dosya bağlam sütunları, rehberler ve depo eklentileri
+
+### Eklendi
+- **Dış dosya tablolarına `anahtar` ve `durum` sütunları:** dış redaksiyon ve dış çeviri (TXT/XLSX) dosyaları artık
+  altı sütunludur (`orijinal`, `çeviri`, `düzeltme`/`yeni çeviri`, `grup`, `anahtar`, `durum`); Kontrol Et bulgu
+  dosyaları yedi sütunludur (`+ bulgu`). İçe aktarmada `anahtar` sütunu eşleştirme ipucu olarak kullanılır; aynı
+  `(orijinal, çeviri, grup)` taşıyan satırlar anahtarla doğru satıra oturur ve başka anahtarlı kardeşlere yayılmaz
+  (eski 3 ve 4 sütunlu dosyalarla uyumludur).
+- **Grafik temizleme kılavuzu ve güncellenmiş rehberler:** `grafik-temizleme.md` kılavuzu eklendi; `AGENTS.md`,
+  `docs/rehber/font.md`, `docs/rehber/grafik.md`, `docs/rehber/sorun-giderme.md`, `docs/formats/unreal.md`,
+  `docs/istemler.md` ve ajan becerileri güncel saha tecrübeleriyle genişletildi.
+- **Depo eklentileri (`eklentiler/`):** 18 oyun eklentisi kaynak depoya dahil edildi.
+
+### Değişti
+- **Dış redaksiyon ve dış çeviri `Dosya Oluştur…`:** her seferinde ayarlar penceresi (son seçimleri hatırlayarak) ve
+  kaydetme konumu sorulur; çeviri tablosunda sağ tıkla açıldığında “Seçili satırlar” seçeneği ön seçili gelir.
+
 ## [0.79.5] — 2026-11-29 — Switch yazı tipi yaması ve bölge ikizi düzeltmeleri
 
 Rhythm Paradise Groove'un cihaz denemesinde (albüm görüntüleri) bulunan üç yazı tipi sorunu ve bir eksik çeviri.
