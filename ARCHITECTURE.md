@@ -1682,4 +1682,5 @@ Ayrıntılı tasarım: `docs/superpowers/specs/2026-11-01-diger-sayfalar-design.
     son seçimleri hatırlayan `CsvExportDialog`'u (sağ tıkta `prefer_selected=True`) ve kaydetme konumunu açar.
     Kullanıcı eklentileri (`eklentiler/`, 18 eklenti) ürün sahibinin kararıyla depoya dahil edildi; `pyproject.toml`
     `[tool.ruff]` `extend-exclude = ["eklentiler"]` ile çekirdek kalite kapısı korunur, `teshis-raporu.md`
-    `.gitignore`'a eklendi.
+    `.gitignore`'a eklendi. `UnityPy` üst sınırı `<1.26` olarak sınırlandı (1.26.2 Windows C uzantısında UnityFS
+    okurken `access violation` ile çöküyor; 1.25.4 kararlı).
