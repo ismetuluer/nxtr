@@ -18,6 +18,7 @@ Bu klasördeki NXTR projesiyle yeni bir oyunun metinlerini çeviri tablosuna akt
 
 Oyun: <oyunun adı>
 Oyun dosyaları (base, güncelleme, varsa DLC): <C:\...\oyun.nsz>, <C:\...\guncelleme.nsp>
+Referans mod (varsa): <yok / klasör yolu — yalnızca teknik ipucu olarak kullan; listesini kopyalama, oyunun kendi tüm dosyalarını bağımsız tara>
 prod.keys uygulamada seçili: <evet / hayır, dosya yolu C:\...\prod.keys>
 Oyunda ekranda gördüğüm ayırt edici bir cümle: "<oyundaki bir cümle>"
 
@@ -25,11 +26,14 @@ Oyunda ekranda gördüğüm ayırt edici bir cümle: "<oyundaki bir cümle>"
 kodu (metin, font, resim) tek bir eklenti klasörüne yaz; ana koda (`nxceviri/` klasörü) hiçbir dosya ekleme ya da
 değiştirme. "Eklenti oluşturamıyorum" deme: yapabildiğin her parçayı eklentide teslim et, imkânsız olanı komut
 çıktısıyla kanıtla. Önce test yaz; `python -m nxceviri.arac dogrula` geçmeden ve içe aktarma bulgusu kalmışken
-"bitti" deme. Teşhis raporundaki her metin dosyasını ya kapsa ya da neden kapsamadığını yaz; başka dil istemedikçe
-yalnızca İngilizce metni aktar. `python -m nxceviri.arac font` ile Türkçe harf durumunu (a/b/c) belirle; eksik harfleri
-önce font yamasıyla (gerekirse eklentinin içinde) kapat, harf dönüştürmeyi yalnızca son çare olarak kullan. Yazı
-içeren resimleri say ve bana örnek adlarla bildir. Anahtar içeriğini gösterme, oyun dosyası indirme. Her adımda ne
-yaptığını ve ne test ettiğini çıktısıyla göster.
+"bitti" deme. Çeviriye geçmeden önce 5 katmanın tamamını bağımsız tarayıp tek bir kapsam tablosu ver:
+1) Ana ve yan RomFS metin arşivleri (DLC, kılavuz, `common`/`all` ikili tabloları; başka dil istemedikçe yalnızca İngilizce),
+2) ExeFS `main` içindeki tüm İngilizce sistem/ayar/onay/uyarı dizgileri (tamamını çeviri tablosuna dahil et),
+3) Kılavuz ve ikincil paketler dahil tüm grafik arşivlerindeki yazılı görseller (numaralı serilerde boşluk kontrolü yaparak, istenirse tek düz `grafik_temizleme/orijinal/` klasörüne çıkar),
+4) `python -m nxceviri.arac font` ile Türkçe harf durumu (a/b/c) ve eksik harflerin font yaması + yerel piksel önizlemesi (harf dönüştürme yalnızca son çare),
+5) Videolarda gömülü İngilizce altyazı/yazı olup olmadığı ve temiz başka dil kopyası bulunup bulunmadığı.
+Büyük arşivler yüzünden mod GB düzeyine çıkacaksa en baştan Skyline veya `exefs/subsdk9` delta küçültme planını da belirt.
+Anahtar içeriğini gösterme, oyun dosyası indirme. Her adımda ne yaptığını ve ne test ettiğini çıktısıyla göster.
 
 Kotan ya da oturumun her an bitebilir; işi başka bir ajan sürdürecek. Teşhisten hemen sonra eklenti iskeletini kur.
 Bir şey bulduğun anda (işin sonunda değil) eklenti klasöründeki NOT.md'ye (oyunun haritası: metinler, fontlar,

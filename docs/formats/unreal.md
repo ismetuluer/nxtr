@@ -48,6 +48,13 @@ UE5 IoStore oyunlarında da `.locres` dosyaları genellikle `.pak` içinde durur
 
 Tarama yalnızca pak dizinini okur ve metin adayı girdileri (`.locres` vb.) listeler.
 
+**Motor ve hata ayıklama `.locres` dosyaları:** Unreal paketlemesi, oyunun kendi
+`<Oyun>/Content/Localization/Game/` dosyalarının yanına motorun kendi
+`Engine/Content/Localization/Engine/` (on binlerce editör/motor dizgisi), `Engine/Plugins/…/Localization/`
+ve varsa `DebugMenu/` `.locres` dosyalarını da `.pak` içine koyar. Oyun eklentilerinde `detect`
+varsayılan olarak `Engine/` ve `DebugMenu/` altındaki `.locres` dosyalarını kapsam dışı bırakmalıdır;
+yalnızca `<Oyun>/Content/Localization/Game/` (ve oyuna özgü gerçek yan yerelleştirme klasörleri) alınır.
+
 ## Dışa aktarma: yama pak'ı
 
 Orijinal pak (genellikle GB'larca) yeniden yazılmaz. Değişen `.locres` dosyaları, aynı bağlama

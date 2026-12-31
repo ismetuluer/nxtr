@@ -23,8 +23,25 @@ description: NXTR'de yeni bir Switch oyununun metinlerine erişmek, çeviri tabl
 4. Rehberin adımlarını sırayla izle: `python -m nxceviri.arac teshis …` (her metin adayı dosya için kapsam tablosu) →
    `ara` → motora göre yol → `eklenti-olustur` (önce test) → `dogrula` → `python -m nxceviri.arac font …` (eksik
    harfleri önce yamayla kapat; `unsupported_letters` son çare) → resimdeki yazıları say ve bildir (istenirse
-   `grafik_temizleme/orijinal` + `turkce`) → uygulamada Tara/Çevir/Dışa Aktar. Kullanıcı başka dil demedikçe yalnızca
+   `grafik_temizleme/orijinal` + `turkce`; grafik düzenleme/kıyas için `grafik-temizleme.md` zorunludur) → uygulamada
+   Tara/Çevir/Dışa Aktar. Kullanıcı başka dil demedikçe yalnızca
    İngilizce. Çözülmüş biçimler için `docs/formats/README.md`'ye bak; çözülmüşse yeni kod yazma.
+4b. **5 katmanlı tam envanter ve referans mod kuralı (ilk turda):** Çeviriye geçmeden önce yalnızca ana diyalogları
+   değil, şu 5 katmanın tamamını bağımsız tara ve tek bir kapsam tablosunda bildir:
+   1) Ana ve yan RomFS metin arşivleri (DLC, kılavuz, `common`/`all` ikili sistem/i18n tabloları, `%…%`/`{…}` tuş belirteçleri; tek İngilizce mi yoksa ayrı US/EU izi mi doğrulayıp `NOT.md`'ye yaz);
+   2) **ExeFS `main`** içindeki tüm İngilizce sistem/ayar/onay/uyarı dizgileri (kapsanıp çeviri tablosuna alınır);
+   3) **Tüm grafik arşivleri** (kılavuz ve ikincil paketler dahil; numaralı görsel serilerinde boşluk/atlama kontrolü yapılır);
+   4) **Fontlar** (yerel piksel önizlemesiyle);
+   5) **Videolar** (açılış/ara sahnelerde gömülü İngilizce altyazı/yazı ve varsa temiz başka dil kopyası).
+   Kullanıcı referans mod (başka dil yaması) verdiyse yalnızca teknik ipucu olarak kullan; referans modun dosya/dizgi
+   listesini körü körüne kopyalama, oyunun kendi tüm dosyalarını bağımsız tarayarak referans modun atladığı metin ve
+   görselleri de yakala.
+4c. **Büyük yamalarda boyut küçültme (Skyline / `subsdk9` delta kancası):** LayeredFS modunda birkaç üyesi değişen
+   büyük arşivler yüzünden boyut yüzlerce MB / GB düzeyine çıkıyorsa **her zaman** boyut küçültme yolunu değerlendir:
+   önce oyunun yerel güncelleme/yama arşivi desteğine bak; yoksa Skyline kancası veya `main.npdm` gerektirmeyen hafif
+   bağımsız `exefs/subsdk9` (`nn::fs::OpenFile/GetFileSize/ReadFile/CloseFile` üzerinden yalnızca değişen segmentleri
+   `.delta` dosyasından okuyup kalanını orijinal RomFS'ten birleştiren ve SHA-256 ile birebir doğrulanan kanca) ile
+   içerik eksiltmeden boyutu düşür.
 5. Bitti demeden: `dogrula` geçti ve `İçe aktarma:` bulgusu yok, `python -m nxceviri.arac eklentiler` temiz,
    `git status --porcelain nxceviri/` boş, font durumu raporda, `NOT.md` haritası dolu ve `CALISMA_GUNLUGU.md` güncel; komut çıktılarını göster. Cihazda denenmeyen işi öyle
    raporla.

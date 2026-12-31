@@ -55,7 +55,7 @@ Kullanıcı ne istiyorsa ilgili rehberi baştan sona oku, adımlarını izle. Sk
 | Yeni bir oyunun metinlerine erişmek, çeviri tablosuna aktarmak | `docs/rehber/yeni-oyun.md` | `nxtr-yeni-oyun` |
 | Tanınmayan bir biçim için eklenti yazmak, test etmek | `docs/rehber/eklenti-yazma.md` | `nxtr-yeni-oyun` |
 | Oyunda harf kutucuğu / eksik Türkçe karakter (font) | `docs/rehber/font.md` | `nxtr-font` |
-| Menü, düğme, başlık resimlerindeki yazıları çevirmek (grafik) | `docs/rehber/grafik.md` | `nxtr-grafik` |
+| Menü, düğme, başlık resimlerindeki yazıları çevirmek (grafik) | `docs/rehber/grafik.md` + `grafik-temizleme.md` | `nxtr-grafik` |
 | Yama açılmıyor, taşıyor, İngilizce kalan satır, mod görünmüyor | `docs/rehber/sorun-giderme.md` | `nxtr-sorun-giderme` |
 | Eklentiyi / yamayı paylaşmak, depoya katkı vermek | `docs/rehber/katki.md` | `nxtr-katki` |
 | Başka ajanın yarım bıraktığı oyunu sürdürmek | eklentinin `NOT.md` + `CALISMA_GUNLUGU.md`, sonra `docs/rehber/yeni-oyun.md` | `nxtr-yeni-oyun` |

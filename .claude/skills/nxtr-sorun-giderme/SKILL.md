@@ -12,6 +12,11 @@ description: NXTR ile üretilen modda sorun olduğunda kullan: oyun açılmıyor
 2. `docs/rehber/sorun-giderme.md` rehberini baştan sona oku.
 3. Kullanıcıdan belirtiyi ekranda gördüğü haliyle al (hangi ekran, hangi cümle, modun yeri, TitleID/sürüm), sonra rehberdeki
    karar ağacını (A-H; G = başka oyunlarda yaşananlar) izle. Harf sorunuysa `docs/rehber/font.md`, resimdeki yazıysa `docs/rehber/grafik.md`.
+   Özellikle: `≥ 0x80` harfler geniş boşlukluysa ExeFS `< 0x80` genişlik döngüsüne; diyalog içinde İngilizce tuş/sistem
+   ifadeleri kaldıysa `common`/`all` içindeki ikili i18n tablolarına; Türkçe grafik oyuna yansımadıysa yinelenen kopya ve
+   `all` arşivine; IPS32 sonrası açılış çökmesinde `.data` içindeki 16-bit karakter tablolarının tek uzunluklu dizgilerle
+   ezilip ezilmediğine; mod boyutu GB düzeyindeyse Skyline / `exefs/subsdk9` `nn::fs` delta kancasına; yeni üye eklenen
+   CPK'da TOC ASCII alfabetik sırası, paralel boyut indeksi ve aynı pakette metin+font (`derived_files`) çakışmasına bak.
 4. Nedeni komut çıktısıyla kanıtla; tahmini tahmin olarak belirt. Sorunu küçült (tek dosya, tek satır) ve düzeltmeyi test
    ile sabitle.
 5. Cihazda denemeyi kullanıcıdan iste ve ne deneyeceğini açıkça söyle. Kısa Türkçe rapor: belirti, neden, düzeltme,

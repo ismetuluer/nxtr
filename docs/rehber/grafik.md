@@ -11,6 +11,9 @@ Resmin içindeki yazı çeviri tablosuna girmez. İş akışı iki yarıdır:
    aynı boyutta** geri yazar.
 2. **Kullanıcı** (Photoshop, GIMP vb.) yazıyı silip Türkçesini çizer. Bu iş sanat işidir; ajan çizmez, kullanıcı yapar
    (ya da yazı sade ve zemin düzse ajan tek tek etiketler için araç yazabilir; `.fsd`/`.msg` biçimli oyunda böyle yapıldı).
+   Kullanıcı grafik temizleme/yerelleştirme ve kıyas üretimini ajandan istediğinde ajan depo kökündeki
+   `grafik-temizleme.md` kılavuzunu baştan sona okuyup kurallarını (1:1 stil/font, gövde yüksekliği, Chroma Key,
+   üst/alt XY-kesim ölçülü kıyas) eksiksiz uygular.
 
 ## Yöntem: iki klasör
 
@@ -141,6 +144,39 @@ kopya); kullanıcının resim koyduğu klasörleri `CALISMA_GUNLUGU.md`'ye. Sonr
   doku biçimi (BC3 yerine BC7) ve kimi sayfada iki kat çözünürlük kullanabilir. Türkçe resmi Switch dosyasının
   biçimine yeniden kodla; her sayfayı Switch dosyasıyla karşılaştır.
 - **Video:** yazı videodaysa resim taraması bulmaz; `yeni-oyun.md` "video ve program kodu".
+- **Çok katmanlı doku yerleşimi:** Oyun aynı anda hem gevşek `sharedassets` dokularını hem de `StreamingAssets`
+  altındaki özel arşivlerde (iç içe AssetBundle vb.) saklanan dokuları kullanabilir; dilden bağımsız `all`/`common`
+  arşivlerindeki yazılı HUD dokularını da ilk turda tara.
+- **Boş/küçük `*-patch` (delta) geçersiz kılma arşivleri:** RomFS'te taban arşivin yanında küçük/boş bir `*-patch`
+  arşivi varsa oyun bunu taban arşivin üzerine bindiriyor olabilir. Yalnızca değişen üyeleri yama arşivine yazıp
+  AssetBundle'ları LZ4 ile sıkıştırmak mod boyutunu kat kat küçültür.
+- **Eşli düğmeler ve terminoloji tutarlılığı:** Birlikte görünen düğmeler (`EVET`/`HAYIR`, zorluk/sekme etiketleri)
+  aynı punto ve hizalama ölçüsüyle hazırlanmalı; grafikteki tüm terimler projenin çeviri sözlüğüyle çapraz
+  denetlenmelidir.
+- **Saydam/beyaz metinlerin görsel denetimi:** Açık renkli veya saydam zeminli UI dokularını kıyas tablosunda
+  koyu/kontrast arka plan üzerinde kontrol et; beyaz arka planda taşma veya hizalama hatası görünmez.
+- **Bulmaca ve kanıt görselleri:** Oynanış bulmacasına bağlı yazılı dokuları (şifre, ipucu, kanıt çizimi) çeviri dışı
+  bırak ve `NOT.md`'ye "dokunulmaz" olarak kaydet.
+- **4× piksel incelemesi ve gerçek RGB ölçümü (tahmin yasağı):** Bir dokuyu yeniden çizmeden önce mutlaka özgün dokuyu
+  3×–6× (`NEAREST`) büyüterek gözle incele; yazı tipi türünü (piksel/bitmap, kare-köşeli teknik, serif, el yazısı),
+  eğim açısını, efekt katmanlarını (neon tüp, 3D metalik kabartma, çift kontur, gölge çifti) ve tüm renkleri doğrudan
+  özgün piksellerin RGB değerlerinden ölç. Küçük önizleme tablosundan renk veya yazı tipi tahmin etme. Çizim sonrası
+  kullanıcıya sunmadan önce her dokuyu özgün metin sınırıyla (`orig_bbox` sarı kılavuz) yan yana görsel doğrulamadan
+  geçir; taşan metinlerde yüksekliği küçültmek yerine önce enlemesine daralt, önceki yazıdan tek piksel kalıntı bırakma.
+- **Karakterli font seçimi (düz sistem fontuna kolaycılık yok):** Oyunun sanat tarzı (anime, çizgi roman, arcade, gotik,
+  kaligrafi, 8-bit piksel) karakterli bir ekran yazı tipi kullanıyorsa kolayına kaçıp düz `Arial`/`Impact` ile geçiştirme;
+  Türkçe karakterleri eksiksiz destekleyen açık lisanslı (SIL OFL) eşdeğer bir display/aksiyon/piksel/kaligrafi fontu
+  veya oyunun kendi font atlaslarını kullan. Çerçeveli/boş (hollow) katmanları parıltılı çıktıdan değil, doğrudan
+  parıltısız ham harf maskesinden üret ki her harfin kendi çerçevesi ayrı ve keskin kalsın.
+- **Kapalı harf iç boşlukları (counter) temizleme:** Beyaz veya siyah düz arka plandan (özellikle `image-generator`
+  çıktılarından) saydam PNG çıkarırken yalnızca dış kenardan `flood-fill` uygulamak **yasaktır**; `A, B, D, O, P, R,
+  a, b, d, e, g, o, p, q, 0, 4, 6, 8, 9` gibi kapalı harflerin iç boşluklarındaki arka plan dolguları dışarıdan
+  ulaşılamadığı için kalır. İç boşluklar mutlaka renk/doygunluk maskesi (ör. sarı/renkli harflerde saf beyazı küresel
+  silme) veya iç kapalı bileşen analiziyle temizlenmeli, ardından zıt renkli zemin üzerinde tek tek kontrol edilmelidir.
+- **1:1 birebir PNG doğrulaması (uzun kıyas sayfasıyla yetinme yasağı):** Uzun kıyas sayfaları (`1020×2400` gibi)
+  görüntülenirken küçültüldüğü için perçin/çerçeve taşması, italik eğim yönü veya 2–3 piksellik kalıntılar görünmez.
+  Kritik, çerçeveli, eğimli veya arka planı temizlenmiş (inpaint) her dokuyu kullanıcıya sunmadan önce **doğrudan 1:1
+  kendi PNG dosyasından** (`read_file` ile) kontrol et; küçük önizlemeye bakıp "tamam" deme.
 
 ## Karar noktaları
 - **Yeni kod yazmadan önce:** yazı sayısı azsa (10-20 etiket) kullanıcının elle yaptığı `turkce/` yolu, çoksa ve düz

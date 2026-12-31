@@ -117,6 +117,18 @@ yeniden aramaz. Başka oyunda da geçerli yeni tuzağı oyun adı vermeden buray
   `resources.assets` içindedir; tarama bunları bulur ve projeye `font_files` olarak kaydeder.
 - Unity Addressables kataloğu değiştirilmiş bir bundle'ı CRC nedeniyle reddedebilir (`docs/formats/unity.md`
   "Addressables katalog CRC'si"); font bundle'ı yamalandıktan sonra oyun açılmıyorsa buna bak.
+- **SDF/TMP ekran-uzayı taban çizgisi kayması:** TMP, atlas dikdörtgenini `(sx=mw/rw, sy=mh/rh)` ölçeğiyle ekrana
+  basar ve `≥ 128` SDF mürekkebinin kenarda iç payı vardır. Yeni glifi ham piksele göre değil, taban harfin ekran-uzayı
+  `ink_left` / `ink_bot` / `advance` değerine 0,00 px kilitleyerek yerleştir; cihaza atmadan önce taban çizgisi
+  kılavuzlu piksel önizlemesi üret.
+- **Noktasız `ı` için SDF gövde koruması:** `i`'nin noktasını ikili eşik (`≥ 128`) üzerinden silmek kenar
+  yumuşatmasını (SDF mesafe alanını) bozar; yalnızca gövde üstündeki nokta satırlarını yumuşak biçimde sıfırla.
+- **Şapkalı harfler (`â î û Â Î Û`):** Çeviride *hâlâ, kâhin, rüzgâr* gibi kelimeler geçebileceğinden özel SDF/atlas
+  yamacısında 12 Türkçe harfle birlikte 6 şapkalı harfi de baştan ekle.
+- **Harf doğru çiziliyor ama aralığı anormal geniş (`≥ 0x80` sınırı):** Unity/yerel metin motorları bazen glif
+  genişlik tablosunu yalnızca `code < 0x80` aralığında aktarır; üstündeki tüm karakterler tam genişlikli yedek
+  boşluğa düşer. `ç/ö/ü` de geniş basılıyorsa `main` NSO'da `0x80` döngü sınırını kontrol et ve dinamik Build ID ile
+  IPS32 yaması (`exefs_patches`) üret.
 
 ## Bitti ölçütü
 1. Fontları Tara tablosunda tüm Latin fontlar için eksik harf yok ya da "Yamayla eklenir" sütunu eksiği kapatıyor;
