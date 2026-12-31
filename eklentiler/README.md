@@ -27,7 +27,7 @@ komutları izinsiz içe aktarmayı gösterir.
 
 Adım adım rehber: `docs/rehber/yeni-oyun.md` ve `docs/rehber/eklenti-yazma.md`.
 
-## Git'e girmez
-Bu klasördeki her şey (bu README hariç) `.gitignore` ile dışlanır: eklentiniz size aittir ve paylaşmak zorunda değilsiniz.
-Paylaşmak isterseniz `docs/rehber/katki.md`. Eklenti kod çalıştırır ve korumalı alanı yoktur: başkasından aldığınız
-eklentinin `plugin.py` dosyasını çalıştırmadan önce okuyun. Eklentiye anahtar (`prod.keys`) ya da oyun dosyası koymayın.
+## Paylaşım ve güvenlik
+Bu klasördeki eklentiler kaynak depo ile birlikte dağıtılır. Eklenti kod çalıştırır ve korumalı alanı yoktur:
+başkasından aldığınız eklentinin `plugin.py` dosyasını çalıştırmadan önce okuyun. Eklentiye asla şifreleme
+anahtarı (`prod.keys`) ya da oyun dosyası koymayın. Paylaşım kuralları için `docs/rehber/katki.md`.

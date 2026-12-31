@@ -1,0 +1,7 @@
+ad = "unicorn_overlord"
+surum = "0.1.0"
+yazar = "NXTR"
+# Yalnızca Unicorn Overlord (base + update) için geçerlidir.
+oyunlar = ["010069401ADB8000", "010069401ADB8800"]
+api = 1
+aciklama = "Unicorn Overlord: FMSB metinleri, 10 Latin FTEX fonta Türkçe harf yaması (İ ı Ğ ğ Ş ş), CPK yeni üye desteği ve FTEX grafik ayıklama/yerleştirme."

@@ -1,0 +1,13 @@
+ad = "diablo3"
+surum = "0.1.0"
+yazar = "NXTR"
+# Yalnızca bu oyunlarda denenir (16 haneli TitleID'ler). Boş liste: her oyunda denenir.
+oyunlar = [
+    "01001B300B9BE000",
+    "01001B300B9BE800",
+    "01001B300B9BF064",
+    "01001B300B9BF065",
+    "01001B300B9BF066",
+]
+api = 1
+aciklama = "Diablo III: Eternal Collection (Blizzard CPK arşivi, metin, ExeFS, font ve grafik desteği)."

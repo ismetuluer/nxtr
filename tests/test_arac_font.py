@@ -82,12 +82,20 @@ def test_yamalanamaz(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None
     assert "unsupported_letters" in son
 
 
-def test_font_bulunamadi(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    nsp, keys = _oyun(tmp_path, {})
-    _calistir(nsp, keys)
-    out = capsys.readouterr().out
-    assert "font bulunamadı" in out
-    assert out.strip().splitlines()[-1].startswith("Sonuç: Font yamalanamıyor")
+def test_font_bulunamadi(tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    from nxceviri.core.formats import registry
+    from nxceviri.core.plugins import loader
+
+    monkeypatch.setattr(loader, "repo_plugin_dir", lambda: None)  # depodaki eklentiler testi etkilemesin
+    registry.reset_user_plugins()
+    try:
+        nsp, keys = _oyun(tmp_path, {})
+        _calistir(nsp, keys)
+        out = capsys.readouterr().out
+        assert "font bulunamadı" in out
+        assert out.strip().splitlines()[-1].startswith("Sonuç: Font yamalanamıyor")
+    finally:
+        registry.reset_user_plugins()
 
 
 def test_json_ayni_bilgiyi_verir(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

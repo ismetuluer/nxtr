@@ -1,0 +1,7 @@
+ad = "inazuma"
+surum = "0.1.0"
+yazar = "NXTR"
+# Yalnızca bu oyunlarda denenir (16 haneli TitleID'ler).
+oyunlar = ["0100B36008F90000", "0100B36008F90800"]
+api = 1
+aciklama = "INAZUMA ELEVEN: Victory Road (.cfg.bin T2B metinleri ve CPK/cpk_list arşivi)"

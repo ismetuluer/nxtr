@@ -1,0 +1,7 @@
+ad = "fatamorgana"
+surum = "0.1.0"
+yazar = "NXTR"
+# Yalnızca bu oyunlarda denenir (16 haneli TitleID'ler). Boş liste: her oyunda denenir.
+oyunlar = ["010016101100A000", "010016101100A800"]
+api = 1
+aciklama = "The House in Fata Morgana: Dreams of the Revenants Edition (Unity + KiriKiri .ks / CSV metinleri, TMP SDF font yaması ve grafik desteği)"

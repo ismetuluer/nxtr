@@ -1,0 +1,7 @@
+ad = "ffrs"
+surum = "0.1.0"
+yazar = "NXTR"
+# Yalnızca bu oyunlarda denenir (16 haneli TitleID'ler). Boş liste: her oyunda denenir.
+oyunlar = ["0100606026F12000", "0100606026F12800"]
+api = 1
+aciklama = "FINAL FANTASY RESONANCE (UE5 Oodle PAK/IoStore, .locres metinler, SE Latin .ufont font yaması, L10N grafikler)."

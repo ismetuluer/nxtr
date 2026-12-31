@@ -1,0 +1,7 @@
+ad = "skyrim"
+surum = "0.1.0"
+yazar = "NXTR"
+# Yalnızca The Elder Scrolls V: Skyrim (Switch) Base + Update + Anniversary DLC.
+oyunlar = ["01000A10041EA000", "01000A10041EA800", "01000A10041EB009"]
+api = 1
+aciklama = "The Elder Scrolls V: Skyrim (Switch) BSA v105 arşivi, .strings/.dlstrings/.ilstrings, Translate_*.txt ve SWF font yaması."

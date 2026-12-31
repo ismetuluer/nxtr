@@ -1,0 +1,6 @@
+ad = "steinsgate_reboot"
+surum = "0.1.0"
+yazar = "NXTR"
+oyunlar = ["01008BC024FDE000", "01008BC024FDE800"]
+api = 1
+aciklama = "STEINS;GATE RE:BOOT (M2 mzs/PSB senaryo, yapılandırma, ExeFS, CFF-CID font ve ASTC grafik desteği)."

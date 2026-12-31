@@ -1,0 +1,7 @@
+ad = "layton_nwos"
+surum = "0.1.0"
+yazar = "NXTR"
+# Yalnızca Professor Layton and the New World of Steam (base + update) için geçerlidir.
+oyunlar = ["01007E301AA90000", "01007E301AA90800"]
+api = 1
+aciklama = "Professor Layton and the New World of Steam (UE5 IoStore/PAK, DA_TextMaster, ExeFS, font yaması ve grafik desteği)."

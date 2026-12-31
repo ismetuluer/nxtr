@@ -55,9 +55,8 @@ desktop.ini
 # Kullanıcının oyun klasörü
 games/
 
+# Teşhis raporu (oyun metni örnekleri içerebilir): git'e girmez
+teshis-raporu.md
+
 # Çalışma günlükleri (çökme günlüğü, oturum kayıtları): git'e girmez
 logs/
-
-# Kullanıcı eklentileri (depo içi geliştirme klasörü; README dışında git'e girmez)
-eklentiler/*
-!eklentiler/README.md

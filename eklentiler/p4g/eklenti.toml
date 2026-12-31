@@ -1,0 +1,7 @@
+ad = "p4g"
+surum = "0.1.0"
+yazar = "NXTR"
+# Yalnızca Persona 4 Golden (base + update) için geçerlidir.
+oyunlar = ["010062B01525C000", "010062B01525C800"]
+api = 1
+aciklama = "Persona 4 Golden: data_e.cpk içindeki MSG1 (.bmd), FLW0 (.bf), PMD1 (.pm1), BVP, PAK (.bin/.arc/.pac/.pack), TBL/FTD/CTD/DAT metinleri ve font0.fnt Türkçe harf yaması."

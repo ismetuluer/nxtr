@@ -1,0 +1,13 @@
+ad = "kh1525"
+surum = "0.1.0"
+yazar = "NXTR"
+oyunlar = [
+    "010090C022978000",
+    "010090C022978001",
+    "010090C022978002",
+    "010090C022978003",
+    "010090C022978004",
+    "010090C022978005",
+]
+api = 1
+aciklama = "KINGDOM HEARTS - HD 1.5+2.5 ReMIX - (Switch çoklu-program NSP): HED/PKG arşivleri, metin, font, grafik ve ExeFS yaması."

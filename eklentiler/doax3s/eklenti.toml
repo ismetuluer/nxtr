@@ -1,0 +1,7 @@
+ad = "doax3s"
+surum = "0.1.0"
+yazar = "NXTR"
+# Yalnızca bu oyunlarda denenir (16 haneli TitleID'ler). Boş liste: her oyunda denenir.
+oyunlar = ["01009CC00C97C000", "01009CC00C97C800"]
+api = 1
+aciklama = "DEAD OR ALIVE Xtreme 3 Scarlet (Switch) Koei Tecmo pkgi/lnk arşivleri, metin, ExeFS, font ve grafik desteği."
