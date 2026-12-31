@@ -1,13 +1,15 @@
 """Çeviri tablosunun TXT veya XLSX (Excel) olarak dışa ve içe aktarılması (dış redaksiyon ve dış çeviri).
 
-**Redaksiyon TXT (varsayılan):** UTF-8 (BOM'lu), sekme ayraçlı, dört sütun: `orijinal`, `çeviri`, `düzeltme`,
-`grup`. **Redaksiyon XLSX:** Excel'de açılan, aynı dört sütunlu çalışma sayfası.
+**Redaksiyon TXT:** UTF-8 (BOM'lu), sekme ayraçlı, altı sütun: `orijinal`, `çeviri`, `düzeltme`, `grup`,
+`anahtar`, `durum`. **Redaksiyon XLSX (varsayılan):** Excel'de açılan, aynı altı sütunlu çalışma sayfası.
 **Çeviri TXT/XLSX:** Aynı düzen, ancak üçüncü sütunun adı `yeni çeviri`; dış çevirmen/model yalnızca bu sütunu
 doldurur. İki biçimde de boş bırakılan satırın mevcut çevirisi olduğu gibi kalır.
-`grup` (ör. “UI”, “Dialogue”) yalnızca bağlamdır: redaksiyon modeli metnin menü mü, konuşma cümlesi mi olduğunu
-bundan anlar; hiçbir zaman değiştirilmez ve içe aktarmada çeviriye yazılmaz. Dosyada satır kimliği yoktur; içe
-aktarırken satırlar `(orijinal, çeviri)` çiftiyle, çift aynıysa `grup` ile, olmazsa benzersiz orijinal metinle
-eşleşir. Bu biçimler, çeviri metnindeki kontrol kodlarını ve tırnakları modelin bozmasını engeller.
+`grup` (ör. “UI”, “Dialogue”, dosya adı), `anahtar` (satırın oyun içindeki anahtar / ad alanı kimliği) ve
+`durum` yalnızca salt okunur bağlamdır: redaksiyon modeli metnin menü mü, konuşma cümlesi mi, hangi sahneye
+veya nesneye ait olduğunu bunlardan anlar; hiçbir zaman değiştirilmez ve içe aktarmada çeviriye yazılmaz.
+Dosyada veritabanı satır kimliği yoktur; içe aktarırken satırlar `(orijinal, çeviri)` çiftiyle (varsa `anahtar`
+ve `grup` ipuçlarıyla), olmazsa benzersiz orijinal metinle eşleşir. Bu biçimler, çeviri metnindeki kontrol
+kodlarını ve tırnakları modelin bozmasını engeller.
 
 **CSV (eski biçim, yalnızca içe aktarma):** sütunlar `id, anahtar, orijinal, ceviri`; satırlar kimlikle eşleşir.
 
@@ -35,11 +37,11 @@ from nxceviri.core.qa.checks import KIND_LABELS, SEVERITY_LABELS, QaIssue
 from nxceviri.core.translate import placeholders
 from nxceviri.core.translate.cleanup import clean_output
 from nxceviri.core.translate.runner import match_edges, repair_codes
-from nxceviri.core.translate.status import Status
+from nxceviri.core.translate.status import STATUS_LABELS, Status
 
 COLUMNS = ("id", "anahtar", "orijinal", "ceviri")
-TXT_COLUMNS = ("orijinal", "çeviri", "düzeltme", "grup")
-TRANSLATION_COLUMNS = ("orijinal", "çeviri", "yeni çeviri", "grup")
+TXT_COLUMNS = ("orijinal", "çeviri", "düzeltme", "grup", "anahtar", "durum")
+TRANSLATION_COLUMNS = ("orijinal", "çeviri", "yeni çeviri", "grup", "anahtar", "durum")
 #: Kontrol Et bulgularının dosyası: redaksiyon sütunları + salt okunur `bulgu` (en sonda).
 FINDING_COLUMNS = (*TXT_COLUMNS, "bulgu")
 
@@ -90,6 +92,20 @@ _GROUP_NAMES = {
     "dosya",
     "file",
 }
+#: Salt okunur bağlam sütunu: satırın anahtar / ad alanı kimliği.
+_KEY_NAMES = {
+    "anahtar",
+    "key",
+    "ad alanı",
+    "ad alani",
+    "namespace",
+    "key / namespace",
+    "key/namespace",
+    "anahtar / ad alanı",
+    "anahtar / ad alani",
+}
+#: Salt okunur bağlam sütunu: satırın çeviri durumu (Çevrilmedi, Makine, Redakte, Onaylandı, Hatalı).
+_STATUS_NAMES = {"durum", "status", "state"}
 #: Salt okunur bağlam sütunu: bulgu dosyasındaki `bulgu`. İçe aktarmada okunmaz ve düzeltmeye karışmaz.
 _FINDING_NAMES = {"bulgu", "bulgular", "finding", "findings", "issue", "issues", "sorun", "sorunlar"}
 _FENCE_RE = re.compile(r"^\s*```[\w-]*\s*$")
@@ -99,8 +115,31 @@ class CsvError(NxError):
     """CSV dosyası okunamadı veya yazılamadı."""
 
 
-def _label(row: TranslationRow) -> str:
+def row_key(row: TranslationRow) -> str:
+    """Satırın okunur anahtar / ad alanı bağlamı (Key / Namespace).
+
+    `context` yalnızca ad alanı önekiyse (`key` = `context/...`), ikisini birlikte taşıyan `key` verilir;
+    aksi hâlde çeviri tablosundaki gibi `context or key` döner.
+    """
+    if row.context and row.key.startswith(f"{row.context}/"):
+        return row.key
     return row.context or row.key
+
+
+def row_status(row: TranslationRow) -> str:
+    """Satırın okunur durum etiketi."""
+    try:
+        return STATUS_LABELS[Status(row.status)]
+    except ValueError:
+        return str(row.status)
+
+
+def _label(row: TranslationRow) -> str:
+    return row_key(row)
+
+
+def _row_cells(row: TranslationRow) -> tuple[str, str, str, str, str, str]:
+    return (row.source, row.translation, "", row_group(row), row_key(row), row_status(row))
 
 
 def rows_csv(rows: Sequence[TranslationRow]) -> str:
@@ -132,19 +171,17 @@ def _unescape_txt(value: str) -> str:
 
 def _rows_table_txt(rows: Sequence[TranslationRow], columns: Sequence[str]) -> str:
     lines = ["\t".join(columns)]
-    lines += [
-        "\t".join((_escape_txt(r.source), _escape_txt(r.translation), "", _escape_txt(row_group(r)))) for r in rows
-    ]
+    lines += ["\t".join(_escape_txt(v) for v in _row_cells(r)) for r in rows]
     return "\r\n".join(lines) + "\r\n"
 
 
 def rows_txt(rows: Sequence[TranslationRow]) -> str:
-    """TXT tablosu: `orijinal`, `çeviri`, `düzeltme` (boş), `grup`. Model yalnızca düzeltmeyi doldurur."""
+    """TXT tablosu: `orijinal`, `çeviri`, `düzeltme` (boş), `grup`, `anahtar`, `durum`."""
     return _rows_table_txt(rows, TXT_COLUMNS)
 
 
 def rows_translation_txt(rows: Sequence[TranslationRow]) -> str:
-    """Dış çeviri TXT tablosu: `orijinal`, `çeviri`, `yeni çeviri` (boş), `grup`.
+    """Dış çeviri TXT tablosu: `orijinal`, `çeviri`, `yeni çeviri` (boş), `grup`, `anahtar`, `durum`.
 
     Düzen redaksiyonla aynıdır; yalnızca üçüncü sütunun adı dış çevirmene ne beklendiğini söyler.
     """
@@ -194,13 +231,17 @@ def table_xlsx(header: Sequence[str], rows: Sequence[Sequence[str]], *, sheet: s
             )
         body.append(f'<row r="{r_index}">{"".join(items)}</row>')
     head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    col_widths = (45, 52, 52, 24, 36, 15, 42)
+    cols_xml = "".join(
+        f'<col min="{i}" max="{i}" width="{col_widths[i - 1] if i <= len(col_widths) else 30}" customWidth="1"/>'
+        for i in range(1, width + 1)
+    )
     sheet_xml = (
         f'{head}<worksheet xmlns="{_XLSX_NS}">'
         '<sheetViews><sheetView workbookViewId="0">'
         '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>'
         "</sheetView></sheetViews>"
-        f'<cols><col min="1" max="1" width="45" customWidth="1"/>'
-        f'<col min="2" max="{width}" width="60" customWidth="1"/></cols>'
+        f"<cols>{cols_xml}</cols>"
         f"<sheetData>{''.join(body)}</sheetData></worksheet>"
     )
     workbook = (
@@ -262,15 +303,15 @@ def table_xlsx(header: Sequence[str], rows: Sequence[Sequence[str]], *, sheet: s
 
 
 def rows_xlsx(rows: Sequence[TranslationRow]) -> bytes:
-    """XLSX tablosu: `orijinal`, `çeviri`, `düzeltme` (boş), `grup`; düzeltmeyi kullanıcı/model doldurur."""
-    return table_xlsx(TXT_COLUMNS, [(r.source, r.translation, "", row_group(r)) for r in rows])
+    """XLSX tablosu: `orijinal`, `çeviri`, `düzeltme` (boş), `grup`, `anahtar`, `durum`."""
+    return table_xlsx(TXT_COLUMNS, [_row_cells(r) for r in rows])
 
 
 def rows_translation_xlsx(rows: Sequence[TranslationRow]) -> bytes:
-    """Dış çeviri XLSX tablosu: `orijinal`, `çeviri`, `yeni çeviri` (boş), `grup`."""
+    """Dış çeviri XLSX tablosu: `orijinal`, `çeviri`, `yeni çeviri` (boş), `grup`, `anahtar`, `durum`."""
     return table_xlsx(
         TRANSLATION_COLUMNS,
-        [(r.source, r.translation, "", row_group(r)) for r in rows],
+        [_row_cells(r) for r in rows],
         sheet="Çeviri",
     )
 
@@ -414,7 +455,7 @@ def preview_table(
     found = notes or {}
     body: list[tuple[str, ...]] = []
     for r in rows[:limit]:
-        cells = (r.source, r.translation, "", row_group(r))
+        cells = _row_cells(r)
         body.append((*cells, found.get(r.id, "")) if mode == MODE_FINDINGS else cells)
     return header, body
 
@@ -434,20 +475,9 @@ def finding_notes(issues: Sequence[QaIssue]) -> dict[int, str]:
 
 
 def rows_findings_txt(rows: Sequence[TranslationRow], notes: Mapping[int, str]) -> str:
-    """Bulgu TXT tablosu: `orijinal`, `çeviri`, `düzeltme` (boş), `grup`, `bulgu` (salt okunur bağlam)."""
+    """Bulgu TXT tablosu: `orijinal`, `çeviri`, `düzeltme` (boş), `grup`, `anahtar`, `durum`, `bulgu`."""
     lines = ["\t".join(FINDING_COLUMNS)]
-    lines += [
-        "\t".join(
-            (
-                _escape_txt(r.source),
-                _escape_txt(r.translation),
-                "",
-                _escape_txt(row_group(r)),
-                _escape_txt(notes.get(r.id, "")),
-            )
-        )
-        for r in rows
-    ]
+    lines += ["\t".join(_escape_txt(v) for v in (*_row_cells(r), notes.get(r.id, ""))) for r in rows]
     return "\r\n".join(lines) + "\r\n"
 
 
@@ -455,7 +485,7 @@ def rows_findings_xlsx(rows: Sequence[TranslationRow], notes: Mapping[int, str])
     """Bulgu XLSX tablosu: redaksiyon sütunları ve sonda `bulgu` (bkz. `rows_findings_txt`)."""
     return table_xlsx(
         FINDING_COLUMNS,
-        [(r.source, r.translation, "", row_group(r), notes.get(r.id, "")) for r in rows],
+        [(*_row_cells(r), notes.get(r.id, "")) for r in rows],
         sheet="Bulgular",
     )
 
@@ -593,27 +623,31 @@ def revision_prompt(instruction: str = "") -> str:
 
 
 def revision_prompt_txt(instruction: str = "") -> str:
-    """Dışa aktarılan dört sütunlu TXT ile birlikte dış modele verilecek hazır istem."""
+    """Dışa aktarılan altı sütunlu TXT ile birlikte dış modele verilecek hazır istem."""
     lines = [
-        "Ekteki TXT dosyası bir video oyununun metinlerini dört sütun hâlinde içeriyor: “orijinal” (İngilizce "
-        "kaynak), “çeviri” (mevcut Türkçe çeviri), “düzeltme” (boş) ve “grup” (metnin oyun içindeki yeri). "
-        "Görevin yalnızca “düzeltme” sütununu doldurmak: anlamı orijinale sadık, doğal ve akıcı Türkçe olsun; "
-        "yazım, dil bilgisi ve noktalama hatalarını düzelt.",
+        "Ekteki TXT dosyası bir video oyununun metinlerini altı sütun hâlinde içeriyor: “orijinal” (İngilizce "
+        "kaynak), “çeviri” (mevcut Türkçe çeviri), “düzeltme” (boş), “grup” (dosya/tablo), “anahtar” (metnin "
+        "oyun içindeki kimliği / ad alanı) ve “durum” (mevcut durum). Görevin yalnızca “düzeltme” sütununu "
+        "doldurmak: anlamı orijinale sadık, doğal ve akıcı Türkçe olsun; yazım, dil bilgisi ve noktalama "
+        "hatalarını düzelt.",
         "",
         "Kurallar:",
-        "1. Yalnızca “düzeltme” sütununu doldur; “orijinal”, “çeviri” ve “grup” sütunlarını hiç değiştirme.",
-        "2. “grup” sütunu bağlamdır: metnin oyunun neresinde kullanıldığını söyler (ör. “UI” menü, düğme veya "
-        "etiket; “Dialogue” konuşma cümlesi; başka bir ad dosya/tablo adı). Üslubu buna göre seç: UI satırlarını "
-        "cümle gibi değil kısa menü/etiket metni gibi, Dialogue satırlarını doğal konuşma cümlesi gibi düzelt.",
-        "3. Düzeltme gerekmeyen satırda “düzeltme” sütununu boş bırak (üçüncü sütuna bir şey yazma); dördüncü "
-        "sütundaki grup adını aynen koru. Boş düzeltme, mevcut çevirinin olduğu gibi kalacağı anlamına gelir.",
+        "1. Yalnızca “düzeltme” sütununu doldur; “orijinal”, “çeviri”, “grup”, “anahtar” ve “durum” sütunlarını "
+        "hiç değiştirme.",
+        "2. “grup” ve “anahtar” sütunları bağlamdır: metnin oyunun neresinde kullanıldığını söyler (ör. “UI” "
+        "menü, düğme veya etiket; “Dialogue” konuşma cümlesi; ad alanı / anahtar adı sahne, konuşmacı, eşya "
+        "veya yetenek bağlamını verir). Üslubu buna göre seç: UI satırlarını cümle gibi değil kısa menü/etiket "
+        "metni gibi, Dialogue satırlarını doğal konuşma cümlesi gibi düzelt.",
+        "3. Düzeltme gerekmeyen satırda “düzeltme” sütununu boş bırak (üçüncü sütuna bir şey yazma); “grup”, "
+        "“anahtar” ve “durum” sütunlarını aynen koru. Boş düzeltme, mevcut çevirinin olduğu gibi kalacağı "
+        "anlamına gelir.",
         "4. Satır ekleme, silme, birleştirme veya sıralarını değiştirme; her metin tek satırda kalsın.",
         "5. ⟦1⟧, ⟦2⟧ gibi işaretler oyunun kontrol kodlarıdır (satır sonu, renk, oyuncu adı…). Her birini "
         "aynen, orijinaldekiyle aynı sayıda ve anlamca doğru yerde tut; yeni kod veya HTML etiketi ekleme.",
         "6. Hücre içindeki \\n, \\t ve \\\\ yazıları satır sonu, sekme ve ters bölü kodlarıdır; bunları aynen "
         "koru, gerçek satır sonu veya sekmeye çevirme.",
-        "7. Yanıtı yalnızca dosyanın kendisi olarak ver: önce başlık satırı (orijinal, çeviri, düzeltme ve grup "
-        "adları sekmele ayrılmış), sonra satırlar. Açıklama, ``` çiti veya başka metin ekleme.",
+        "7. Yanıtı yalnızca dosyanın kendisi olarak ver: önce başlık satırı (orijinal, çeviri, düzeltme, grup, "
+        "anahtar ve durum adları sekmeyle ayrılmış), sonra satırlar. Açıklama, ``` çiti veya başka metin ekleme.",
     ]
     if instruction.strip():
         lines += ["", "Ek talimat:", instruction.strip()]
@@ -626,26 +660,26 @@ _FINDING_RULE = (
 )
 
 
-def _five_columns(prompt: str) -> str:
-    prompt = prompt.replace("dört sütun hâlinde", "beş sütun hâlinde", 1)
+def _with_finding_columns(prompt: str) -> str:
+    prompt = prompt.replace("altı sütun hâlinde", "yedi sütun hâlinde", 1)
     prompt = prompt.replace(
-        "“düzeltme” (boş) ve “grup” (metnin oyun içindeki yeri).",
-        "“düzeltme” (boş), “grup” (metnin oyun içindeki yeri) ve “bulgu” (denetimin bulduğu sorunlar).",
+        "ve “durum” (mevcut durum).",
+        "“durum” (mevcut durum) ve “bulgu” (denetimin bulduğu sorunlar).",
         1,
     )
-    prompt = prompt.replace("düzeltme ve grup adları", "düzeltme, grup ve bulgu adları", 1)
-    prompt = prompt.replace("aynı dört sütunlu", "aynı beş sütunlu", 1)
-    return prompt.replace("dört sütunlu TXT", "beş sütunlu TXT", 1)
+    prompt = prompt.replace("anahtar ve durum adları", "anahtar, durum ve bulgu adları", 1)
+    prompt = prompt.replace("aynı altı sütunlu", "aynı yedi sütunlu", 1)
+    return prompt.replace("altı sütunlu TXT", "yedi sütunlu TXT", 1)
 
 
 def findings_prompt_txt(instruction: str = "") -> str:
-    """Bulgu TXT dosyasıyla birlikte verilecek istem: redaksiyon istemi artı  sütunu kuralı."""
-    return _with_finding_rule(_five_columns(revision_prompt_txt(instruction)), instruction)
+    """Bulgu TXT dosyasıyla birlikte verilecek istem: redaksiyon istemi artı `bulgu` sütunu kuralı."""
+    return _with_finding_rule(_with_finding_columns(revision_prompt_txt(instruction)), instruction)
 
 
 def findings_prompt_xlsx(instruction: str = "") -> str:
-    """Bulgu XLSX dosyasıyla birlikte verilecek istem (bkz. )."""
-    return _with_finding_rule(_five_columns(revision_prompt_xlsx(instruction)), instruction)
+    """Bulgu XLSX dosyasıyla birlikte verilecek istem (bkz. `findings_prompt_txt`)."""
+    return _with_finding_rule(_with_finding_columns(revision_prompt_xlsx(instruction)), instruction)
 
 
 def _with_finding_rule(prompt: str, instruction: str) -> str:
@@ -657,26 +691,29 @@ def _with_finding_rule(prompt: str, instruction: str) -> str:
 
 
 def revision_prompt_xlsx(instruction: str = "") -> str:
-    """Dışa aktarılan dört sütunlu XLSX (Excel) dosyasıyla birlikte verilecek hazır istem."""
+    """Dışa aktarılan altı sütunlu XLSX (Excel) dosyasıyla birlikte verilecek hazır istem."""
     lines = [
-        "Ekteki XLSX (Excel) dosyası bir video oyununun metinlerini dört sütun hâlinde içeriyor: “orijinal” "
-        "(İngilizce kaynak), “çeviri” (mevcut Türkçe çeviri), “düzeltme” (boş) ve “grup” (metnin oyun içindeki "
-        "yeri). Görevin yalnızca “düzeltme” sütununu doldurmak: anlamı orijinale sadık, doğal ve akıcı Türkçe "
-        "olsun; yazım, dil bilgisi ve noktalama hatalarını düzelt.",
+        "Ekteki XLSX (Excel) dosyası bir video oyununun metinlerini altı sütun hâlinde içeriyor: “orijinal” "
+        "(İngilizce kaynak), “çeviri” (mevcut Türkçe çeviri), “düzeltme” (boş), “grup” (dosya/tablo), "
+        "“anahtar” (metnin oyun içindeki kimliği / ad alanı) ve “durum” (mevcut durum). Görevin yalnızca "
+        "“düzeltme” sütununu doldurmak: anlamı orijinale sadık, doğal ve akıcı Türkçe olsun; yazım, dil bilgisi "
+        "ve noktalama hatalarını düzelt.",
         "",
         "Kurallar:",
-        "1. Yalnızca “düzeltme” sütununu doldur; “orijinal”, “çeviri” ve “grup” sütunlarını hiç değiştirme.",
-        "2. “grup” sütunu bağlamdır: metnin oyunun neresinde kullanıldığını söyler (ör. “UI” menü, düğme veya "
-        "etiket; “Dialogue” konuşma cümlesi; başka bir ad dosya/tablo adı). Üslubu buna göre seç: UI satırlarını "
-        "cümle gibi değil kısa menü/etiket metni gibi, Dialogue satırlarını doğal konuşma cümlesi gibi düzelt.",
-        "3. Düzeltme gerekmeyen satırda “düzeltme” hücresini boş bırak; “grup” hücresini aynen koru. Boş "
-        "düzeltme, mevcut çevirinin olduğu gibi kalacağı anlamına gelir.",
+        "1. Yalnızca “düzeltme” sütununu doldur; “orijinal”, “çeviri”, “grup”, “anahtar” ve “durum” sütunlarını "
+        "hiç değiştirme.",
+        "2. “grup” ve “anahtar” sütunları bağlamdır: metnin oyunun neresinde kullanıldığını söyler (ör. “UI” "
+        "menü, düğme veya etiket; “Dialogue” konuşma cümlesi; ad alanı / anahtar adı sahne, konuşmacı, eşya "
+        "veya yetenek bağlamını verir). Üslubu buna göre seç: UI satırlarını cümle gibi değil kısa menü/etiket "
+        "metni gibi, Dialogue satırlarını doğal konuşma cümlesi gibi düzelt.",
+        "3. Düzeltme gerekmeyen satırda “düzeltme” hücresini boş bırak; “grup”, “anahtar” ve “durum” hücrelerini "
+        "aynen koru. Boş düzeltme, mevcut çevirinin olduğu gibi kalacağı anlamına gelir.",
         "4. Satır ekleme, silme, birleştirme veya sıralarını değiştirme; her metin kendi satırında kalsın.",
         "5. ⟦1⟧, ⟦2⟧ gibi işaretler oyunun kontrol kodlarıdır (satır sonu, renk, oyuncu adı…). Her birini "
         "aynen, orijinaldekiyle aynı sayıda ve anlamca doğru yerde tut; yeni kod veya HTML etiketi ekleme.",
         "6. Hücre içindeki gerçek satır sonlarını koru; düzeltme hücresine fazladan satır ekleme.",
-        "7. Yanıtı aynı dört sütunlu XLSX dosyası olarak ver (indirilebilir ek); açıklama veya başka dosya "
-        "ekleme. Dosyayı veremiyorsan dört sütunlu TXT olarak da verebilirsin.",
+        "7. Yanıtı aynı altı sütunlu XLSX dosyası olarak ver (indirilebilir ek); açıklama veya başka dosya "
+        "ekleme. Dosyayı veremiyorsan altı sütunlu TXT olarak da verebilirsin.",
     ]
     if instruction.strip():
         lines += ["", "Ek talimat:", instruction.strip()]
@@ -684,18 +721,20 @@ def revision_prompt_xlsx(instruction: str = "") -> str:
 
 
 def translation_prompt_txt(instruction: str = "") -> str:
-    """Dışa aktarılan dört sütunlu çeviri TXT dosyasıyla birlikte dış modele verilecek hazır istem."""
+    """Dışa aktarılan altı sütunlu çeviri TXT dosyasıyla birlikte dış modele verilecek hazır istem."""
     lines = [
-        "Ekteki TXT dosyası bir video oyununun metinlerini dört sütun hâlinde içeriyor: “orijinal” (İngilizce "
-        "kaynak), “çeviri” (mevcut Türkçe çeviri; henüz çevrilmemişse boş), “yeni çeviri” (boş) ve “grup” "
-        "(metnin oyun içindeki yeri). Görevin “yeni çeviri” sütununu doldurmak: anlamı orijinale sadık, doğal ve "
-        "akıcı Türkçe çeviriler yaz.",
+        "Ekteki TXT dosyası bir video oyununun metinlerini altı sütun hâlinde içeriyor: “orijinal” (İngilizce "
+        "kaynak), “çeviri” (mevcut Türkçe çeviri; henüz çevrilmemişse boş), “yeni çeviri” (boş), “grup” "
+        "(dosya/tablo), “anahtar” (metnin oyun içindeki kimliği / ad alanı) ve “durum” (mevcut durum). Görevin "
+        "“yeni çeviri” sütununu doldurmak: anlamı orijinale sadık, doğal ve akıcı Türkçe çeviriler yaz.",
         "",
         "Kurallar:",
-        "1. Yalnızca “yeni çeviri” sütununu doldur; “orijinal”, “çeviri” ve “grup” sütunlarını hiç değiştirme.",
-        "2. “grup” sütunu bağlamdır: metnin oyunun neresinde kullanıldığını söyler (ör. “UI” menü, düğme veya "
-        "etiket; “Dialogue” konuşma cümlesi; başka bir ad dosya/tablo adı). Üslubu buna göre seç: UI satırlarını "
-        "cümle gibi değil kısa menü/etiket metni gibi, Dialogue satırlarını doğal konuşma cümlesi gibi çevir.",
+        "1. Yalnızca “yeni çeviri” sütununu doldur; “orijinal”, “çeviri”, “grup”, “anahtar” ve “durum” "
+        "sütunlarını hiç değiştirme.",
+        "2. “grup” ve “anahtar” sütunları bağlamdır: metnin oyunun neresinde kullanıldığını söyler (ör. “UI” "
+        "menü, düğme veya etiket; “Dialogue” konuşma cümlesi; ad alanı / anahtar adı sahne, konuşmacı, eşya "
+        "veya yetenek bağlamını verir). Üslubu buna göre seç: UI satırlarını cümle gibi değil kısa menü/etiket "
+        "metni gibi, Dialogue satırlarını doğal konuşma cümlesi gibi çevir.",
         "3. Mevcut “çeviri” zaten doğru ve doğalsa “yeni çeviri” sütununu boş bırak; boş hücre, mevcut çevirinin "
         "olduğu gibi kalacağı anlamına gelir. “çeviri” boş olan satırları mutlaka doldur.",
         "4. Satır ekleme, silme, birleştirme veya sıralarını değiştirme; her metin tek satırda kalsın.",
@@ -703,8 +742,9 @@ def translation_prompt_txt(instruction: str = "") -> str:
         "orijinaldekiyle aynı sayıda ve anlamca doğru yerde tut; yeni kod veya HTML etiketi ekleme.",
         "6. Hücre içindeki \\n, \\t ve \\\\ yazıları satır sonu, sekme ve ters bölü kodlarıdır; bunları aynen "
         "koru, gerçek satır sonu veya sekmeye çevirme.",
-        "7. Yanıtı yalnızca dosyanın kendisi olarak ver: önce başlık satırı (orijinal, çeviri, yeni çeviri ve "
-        "grup adları sekmele ayrılmış), sonra satırlar. Açıklama, ``` çiti veya başka metin ekleme.",
+        "7. Yanıtı yalnızca dosyanın kendisi olarak ver: önce başlık satırı (orijinal, çeviri, yeni çeviri, "
+        "grup, anahtar ve durum adları sekmeyle ayrılmış), sonra satırlar. Açıklama, ``` çiti veya başka metin "
+        "ekleme.",
     ]
     if instruction.strip():
         lines += ["", "Ek talimat:", instruction.strip()]
@@ -712,26 +752,28 @@ def translation_prompt_txt(instruction: str = "") -> str:
 
 
 def translation_prompt_xlsx(instruction: str = "") -> str:
-    """Dışa aktarılan dört sütunlu çeviri XLSX (Excel) dosyasıyla birlikte verilecek hazır istem."""
+    """Dışa aktarılan altı sütunlu çeviri XLSX (Excel) dosyasıyla birlikte verilecek hazır istem."""
     lines = [
-        "Ekteki XLSX (Excel) dosyası bir video oyununun metinlerini dört sütun hâlinde içeriyor: “orijinal” "
-        "(İngilizce kaynak), “çeviri” (mevcut Türkçe çeviri; henüz çevrilmemişse boş), “yeni çeviri” (boş) ve "
-        "“grup” (metnin oyun içindeki yeri). Görevin “yeni çeviri” sütununu doldurmak: anlamı orijinale sadık, "
-        "doğal ve akıcı Türkçe çeviriler yaz.",
+        "Ekteki XLSX (Excel) dosyası bir video oyununun metinlerini altı sütun hâlinde içeriyor: “orijinal” "
+        "(İngilizce kaynak), “çeviri” (mevcut Türkçe çeviri; henüz çevrilmemişse boş), “yeni çeviri” (boş), "
+        "“grup” (dosya/tablo), “anahtar” (metnin oyun içindeki kimliği / ad alanı) ve “durum” (mevcut durum). "
+        "Görevin “yeni çeviri” sütununu doldurmak: anlamı orijinale sadık, doğal ve akıcı Türkçe çeviriler yaz.",
         "",
         "Kurallar:",
-        "1. Yalnızca “yeni çeviri” sütununu doldur; “orijinal”, “çeviri” ve “grup” sütunlarını hiç değiştirme.",
-        "2. “grup” sütunu bağlamdır: metnin oyunun neresinde kullanıldığını söyler (ör. “UI” menü, düğme veya "
-        "etiket; “Dialogue” konuşma cümlesi; başka bir ad dosya/tablo adı). Üslubu buna göre seç: UI satırlarını "
-        "cümle gibi değil kısa menü/etiket metni gibi, Dialogue satırlarını doğal konuşma cümlesi gibi çevir.",
+        "1. Yalnızca “yeni çeviri” sütununu doldur; “orijinal”, “çeviri”, “grup”, “anahtar” ve “durum” "
+        "sütunlarını hiç değiştirme.",
+        "2. “grup” ve “anahtar” sütunları bağlamdır: metnin oyunun neresinde kullanıldığını söyler (ör. “UI” "
+        "menü, düğme veya etiket; “Dialogue” konuşma cümlesi; ad alanı / anahtar adı sahne, konuşmacı, eşya "
+        "veya yetenek bağlamını verir). Üslubu buna göre seç: UI satırlarını cümle gibi değil kısa menü/etiket "
+        "metni gibi, Dialogue satırlarını doğal konuşma cümlesi gibi çevir.",
         "3. Mevcut “çeviri” zaten doğru ve doğalsa “yeni çeviri” hücresini boş bırak; boş hücre, mevcut çevirinin "
         "olduğu gibi kalacağı anlamına gelir. “çeviri” boş olan satırları mutlaka doldur.",
         "4. Satır ekleme, silme, birleştirme veya sıralarını değiştirme; her metin kendi satırında kalsın.",
         "5. ⟦1⟧, ⟦2⟧ gibi işaretler oyunun kontrol kodlarıdır (satır sonu, renk, oyuncu adı…). Her birini "
         "orijinaldekiyle aynı sayıda ve anlamca doğru yerde tut; yeni kod veya HTML etiketi ekleme.",
         "6. Hücre içindeki gerçek satır sonlarını koru; yeni çeviri hücresine fazladan satır ekleme.",
-        "7. Yanıtı aynı dört sütunlu XLSX dosyası olarak ver (indirilebilir ek); açıklama veya başka dosya "
-        "ekleme. Dosyayı veremiyorsan dört sütunlu TXT olarak da verebilirsin.",
+        "7. Yanıtı aynı altı sütunlu XLSX dosyası olarak ver (indirilebilir ek); açıklama veya başka dosya "
+        "ekleme. Dosyayı veremiyorsan altı sütunlu TXT olarak da verebilirsin.",
     ]
     if instruction.strip():
         lines += ["", "Ek talimat:", instruction.strip()]
@@ -745,6 +787,7 @@ class CsvRow:
     text: str
     correction: str | None = None  # TXT'de "düzeltme" sütunu (boş = değişiklik yok); CSV'de None
     group: str = ""  # TXT/XLSX'te salt okunur bağlam (ör. "UI"); eşleşmede yalnızca ipucu olarak kullanılır
+    key: str = ""  # TXT/XLSX'te salt okunur bağlam (anahtar / ad alanı); eşleşmede ipucu olarak kullanılır
 
 
 def _norm(name: str) -> str:
@@ -811,23 +854,16 @@ class _Layout:
     text: int
     correction: int
     group: int | None  # eski üç sütunlu dosyalarda None
-    finding: int | None = None  # bulgu dosyasındaki salt okunur sütun; okunmaz
-
-    @property
-    def last(self) -> int:
-        return max(self.source, self.text, self.correction, -1 if self.group is None else self.group)
+    key: int | None = None  # salt okunur bağlam: anahtar / ad alanı
+    total: int = 3  # başlıktaki toplam sütun sayısı (`bulgu` ve `durum` dahil)
 
 
-_DEFAULT_LAYOUT = _Layout(0, 1, 2, None)
+_DEFAULT_LAYOUT = _Layout(0, 1, 2, None, None, 3)
 
 
 def _txt_layout(cells: Sequence[str]) -> _Layout | None:
     """Başlık satırıysa sütun düzeni; değilse `None`. Adlar İngilizceye çevrilse de tanınır."""
     names = [_norm(c) for c in cells]
-    finding = next((i for i, n in enumerate(names) if n in _FINDING_NAMES), None)
-    if finding is not None:
-        # Sütunlar `bulgu` olmadan çözülür; değerler okunurken bu sütun hücrelerden çıkarılır.
-        names = [n for i, n in enumerate(names) if i != finding]
     source = next((i for i, n in enumerate(names) if n in _SOURCE_NAMES), None)
     # “yeni çeviri” hem metin hem düzeltme adı olabilir; düzeltme sütunu sayılmasın diye önce yalın adlar aranır.
     text = next((i for i, n in enumerate(names) if n in _TEXT_NAMES and n not in _CORRECTION_NAMES), None)
@@ -836,45 +872,48 @@ def _txt_layout(cells: Sequence[str]) -> _Layout | None:
     if source is None or text is None:
         return None
     group = next((i for i, n in enumerate(names) if n in _GROUP_NAMES), None)
+    key = next((i for i, n in enumerate(names) if n in _KEY_NAMES), None)
     correction = next((i for i, n in enumerate(names) if i != text and n in _CORRECTION_NAMES), None)
     if correction is None:
         # Yalnızca “yeni çeviri” sütunu varsa (mevcut çeviri sütunu silinmişse) o sütun hem metin hem düzeltmedir;
         # aksi hâlde sıradaki sütun düzeltme sayılır.
         correction = text if names[text] in _CORRECTION_NAMES else text + 1
-    if group is None and len(names) >= 4 and correction < len(names) - 1:
-        group = len(names) - 1  # adı tanınmasa da düzeltmeden sonraki son sütun bağlamdır
-    return _Layout(source, text, correction, group, finding)
+    if group is None and len(names) >= 4:
+        used = {source, text, correction} | ({key} if key is not None else set())
+        unknown_after = [
+            i
+            for i in range(correction + 1, len(names))
+            if i not in used and names[i] not in _FINDING_NAMES and names[i] not in _STATUS_NAMES
+        ]
+        if unknown_after:
+            group = unknown_after[-1]  # adı tanınmasa da düzeltmeden sonraki bilinmeyen sütun bağlamdır
+    total = max(len(names), source + 1, text + 1, correction + 1)
+    return _Layout(source, text, correction, group, key, total)
 
 
-def _layout_values(cells: Sequence[str], layout: _Layout) -> tuple[str, str, str, str]:
-    """Hücreleri (orijinal, çeviri, düzeltme, grup) sırasına yerleştirir.
+def _layout_values(cells: Sequence[str], layout: _Layout) -> tuple[str, str, str, str, str]:
+    """Hücreleri (orijinal, çeviri, düzeltme, grup, anahtar) sırasına yerleştirir.
 
     Eksik sütunlar boş sayılır. Beklenenden fazla sekme varsa fazlalık düzeltmeye katılır (modelin metne
-    yazdığı gerçek sekme); grup fazlalıktan doldurulmaz, çünkü modelin grup sütununu silmesi yaygındır.
-    Başlıkta `bulgu` sütunu varsa o hücre önce çıkarılır (fazla sekme mantığı ona uygulanmaz).
+    yazdığı gerçek sekme); `bulgu` ve `durum` sütunları salt okunurdur ve atlanır.
     """
-    if layout.finding is not None and layout.finding < len(cells):
-        cells = [c for i, c in enumerate(cells) if i != layout.finding]
-    if len(cells) > layout.last + 1:
-        if layout.group is None:  # eski üç sütunlu dosya: fazlalığın tamamı düzeltmedir
-            cells = [*cells[: layout.correction], "\t".join(cells[layout.correction :])]
-        elif layout.group == layout.last:
-            cells = [*cells[: layout.correction], "\t".join(cells[layout.correction : -1]), cells[-1]]
-        else:  # grup sütunu sonda değil: fazlalık düzeltmeye eklenir, sütunlar kaymaz
-            extra = cells[layout.last + 1 :]
-            cells = [*cells[: layout.last + 1]]
-            cells[layout.correction] = "\t".join((cells[layout.correction], *extra))
-    padded = [*cells, *([""] * (layout.last + 1 - len(cells)))]
+    if len(cells) > layout.total:
+        extra = len(cells) - layout.total
+        c = layout.correction
+        cells = [*cells[:c], "\t".join(cells[c : c + 1 + extra]), *cells[c + 1 + extra :]]
+    padded = [*cells, *([""] * (layout.total - len(cells)))]
     group = padded[layout.group] if layout.group is not None else ""
-    return padded[layout.source], padded[layout.text], padded[layout.correction], group
+    key = padded[layout.key] if layout.key is not None else ""
+    return padded[layout.source], padded[layout.text], padded[layout.correction], group, key
 
 
 def parse_txt(text: str) -> list[CsvRow]:
-    """Dört (eski dosyalarda üç) sütunlu TXT tablosunu satırlara ayırır (`CsvRow.entry_id` None).
+    """Altı (eski dosyalarda üç/dört) sütunlu TXT tablosunu satırlara ayırır (`CsvRow.entry_id` None).
 
     Başlık satırı, ``` çiti ve modelin öndeki/sondaki açıklamaları atlanır. Başlık varsa sütun sırası oradan
-    okunur; `grup` sütunu salt okunur bağlamdır. Hücrelerdeki `\\n`, `\\t`, `\\\\` kaçışları çözülür; başlıksız
-    eski dosyalarda fazladan sekmeler (modelin metne yazdığı gerçek sekme) düzeltme sütununa katılır.
+    okunur; `grup`, `anahtar` ve `durum` sütunları salt okunur bağlamdır. Hücrelerdeki `\\n`, `\\t`, `\\\\`
+    kaçışları çözülür; başlıksız eski dosyalarda fazladan sekmeler (modelin metne yazdığı gerçek sekme)
+    düzeltme sütununa katılır.
     """
     lines = _strip_fences(text).lstrip("\ufeff").splitlines()
     layout: _Layout | None = None
@@ -890,14 +929,21 @@ def parse_txt(text: str) -> list[CsvRow]:
                 continue
         if len(cells) < 2:
             continue  # modelin açıklama satırı
-        source, target, correction, group = _layout_values(cells, layout or _DEFAULT_LAYOUT)
+        source, target, correction, group, key = _layout_values(cells, layout or _DEFAULT_LAYOUT)
         out.append(
-            CsvRow(None, _unescape_txt(source), _unescape_txt(target), _unescape_txt(correction), _unescape_txt(group))
+            CsvRow(
+                None,
+                _unescape_txt(source),
+                _unescape_txt(target),
+                _unescape_txt(correction),
+                _unescape_txt(group),
+                _unescape_txt(key),
+            )
         )
     if not out:
         raise CsvError(
             "TXT dosyasında “orijinal”, “çeviri”, “düzeltme” sütunlu bir satır bulunamadı.",
-            "Dosya sekme ayraçlı ve dört sütunlu olmalı; dışa aktarılan dosyayı değiştirmeden geri yükleyin.",
+            "Dosya sekme ayraçlı olmalı; dışa aktarılan dosyayı sütun başlıklarını değiştirmeden geri yükleyin.",
         )
     return out
 
@@ -1014,12 +1060,12 @@ def parse_xlsx(data: bytes) -> list[CsvRow]:
     for line in rows[start:]:
         if len(line) < 2:
             continue
-        source, target, correction, group = _layout_values(line, layout)
-        out.append(CsvRow(None, source, target, correction, group))
+        source, target, correction, group, key = _layout_values(line, layout)
+        out.append(CsvRow(None, source, target, correction, group, key))
     if not out:
         raise CsvError(
             "XLSX dosyasında “orijinal”, “çeviri”, “düzeltme” sütunlu bir satır bulunamadı.",
-            "Dosyayı dışa aktarılan dört sütunlu tabloyu değiştirmeden geri yükleyin.",
+            "Dosyayı dışa aktarılan tabloyu sütun başlıklarını değiştirmeden geri yükleyin.",
         )
     return out
 
@@ -1157,15 +1203,28 @@ def _group_key(value: str) -> str:
     return " ".join(value.split()).casefold()
 
 
+def _key_norm(value: str) -> str:
+    return " ".join(value.split()).casefold()
+
+
+def _row_keys(r: TranslationRow) -> tuple[str, ...]:
+    """Satırın eşleştirilebileceği normalleştirilmiş anahtar biçimleri (`row_key`, `r.key`, `r.context`)."""
+    vals = {_key_norm(row_key(r)), _key_norm(r.key)}
+    if r.context:
+        vals.add(_key_norm(r.context))
+    vals.discard("")
+    return tuple(vals)
+
+
 class _TxtMatcher:
     """TXT/XLSX satırlarını (orijinal, çeviri) çiftiyle eşleştirir; kimlik olmadığı için sırayla tüketir.
 
     Aynı metin bir oyunda çok kez geçebilir (ör. “Yes” → “Evet”); çifti aynı olan satırlar dosyadaki sırayla
-    eşleşir. Çift aynıysa `grup` sütunu hangi satırın kastedildiğini ayırır (ör. aynı “Yes” hem UI hem
-    Dialogue'da). Çift tutmazsa orijinale bakılır: serbest adaylar (grup daraltıyorsa grupla daraltılmış)
-    tek ise ya da hepsinin mevcut çevirisi aynı ise (ör. hepsi boş) dosya birini diğerinden ayıramaz; çiftteki
-    gibi proje sırasıyla tüketilir. Adayların çevirileri farklıysa tahmin edilmez; son olarak benzersiz çeviri
-    metni denenir. `grup` yalnızca ipucudur, hiçbir zaman zorunlu değildir.
+    eşleşir. Çift aynıysa önce `anahtar`, sonra `grup` sütunu hangi satırın kastedildiğini ayırır. Çift tutmazsa
+    orijinale bakılır: serbest adaylar (anahtar/grup daraltıyorsa daraltılmış) tek ise ya da hepsinin mevcut
+    çevirisi aynı ise (ör. hepsi boş) dosya birini diğerinden ayıramaz; çiftteki gibi proje sırasıyla tüketilir.
+    Adayların çevirileri farklıysa tahmin edilmez; son olarak benzersiz çeviri metni denenir. `anahtar` ve `grup`
+    yalnızca ipucudur, hiçbir zaman zorunlu değildir.
 
     `siblings` dosyanın ayıramadığı kardeşleri verir: aynı normalleştirilmiş (orijinal, çeviri) çiftine sahip,
     henüz eşleşmemiş satırlar (`plan_import` yayını için).
@@ -1175,7 +1234,9 @@ class _TxtMatcher:
         self._used: set[int] = set()
         self._by_pair: dict[tuple[str, str], list[TranslationRow]] = {}
         self._by_pair_group: dict[tuple[str, str, str], list[TranslationRow]] = {}
+        self._by_pair_key: dict[tuple[str, str, str], list[TranslationRow]] = {}
         self._by_source: dict[str, list[TranslationRow]] = {}
+        self._by_source_key: dict[tuple[str, str], list[TranslationRow]] = {}
         self._by_text: dict[str, list[TranslationRow]] = {}
         for r in rows:
             source = " ".join(r.source.split())
@@ -1184,6 +1245,9 @@ class _TxtMatcher:
             self._by_pair_group.setdefault((source, text, _group_key(row_group(r))), []).append(r)
             self._by_source.setdefault(source, []).append(r)
             self._by_text.setdefault(text, []).append(r)
+            for rk in _row_keys(r):
+                self._by_pair_key.setdefault((source, text, rk), []).append(r)
+                self._by_source_key.setdefault((source, rk), []).append(r)
 
     def _free(self, candidates: Sequence[TranslationRow]) -> list[TranslationRow]:
         return [r for r in candidates if r.id not in self._used]
@@ -1213,6 +1277,23 @@ class _TxtMatcher:
     def take(self, row: TranslationRow) -> None:
         self._used.add(row.id)
 
+    def match_exact_key(self, source: str, text: str, group: str, key: str) -> TranslationRow | None:
+        """(orijinal, çeviri, anahtar) üçlüsü (verildiyse grubuyla) tutan ilk serbest satır."""
+        kn = _key_norm(key)
+        if not kn:
+            return None
+        src = " ".join(source.split())
+        txt = " ".join(text.split())
+        free = self._free(self._by_pair_key.get((src, txt, kn), []))
+        if not free:
+            return None
+        grp = _group_key(group)
+        if grp:
+            same = [r for r in free if _group_key(row_group(r)) == grp]
+            if same:
+                return self._take(same[0])
+        return self._take(free[0])
+
     def match_exact(
         self, source: str, text: str, group: str = "", *, with_group: bool | None = None
     ) -> TranslationRow | None:
@@ -1235,6 +1316,21 @@ class _TxtMatcher:
         if free:
             return self._take(free[0])  # aynı çiftten birden çok varsa dosya sırasıyla
         return None
+
+    def match_key(self, source: str, group: str, key: str) -> TranslationRow | None:
+        """Aynı orijinal ve aynı anahtardaki ilk serbest satır (çeviri değişmiş olsa bile kararlıdır)."""
+        kn = _key_norm(key)
+        if not kn:
+            return None
+        free = self._free(self._by_source_key.get((" ".join(source.split()), kn), []))
+        if not free:
+            return None
+        grp = _group_key(group)
+        if grp:
+            same = [r for r in free if _group_key(row_group(r)) == grp]
+            if same:
+                return self._take(same[0])
+        return self._take(free[0])
 
     def match_group(self, source: str, group: str) -> TranslationRow | None:
         """Aynı orijinal ve aynı gruptaki ilk serbest satır (çevirilerine bakılmaz: mevcut duruma bağlı olmaz).
@@ -1391,22 +1487,29 @@ def plan_import(rows: Sequence[TranslationRow], csv_rows: Sequence[CsvRow]) -> C
     last_id: dict[int, int] = {}
     for c in csv_rows:
         if c.entry_id is None:
-            entries.append((matcher.match_exact(c.source or "", c.text, c.group, with_group=True), c))
+            entries.append((matcher.match_exact_key(c.source or "", c.text, c.group, c.key), c))
         else:
             last_id[c.entry_id] = len(entries)  # aynı kimlik birden çok geçerse sonuncusu
             entries.append((by_id.get(c.entry_id), c))
+    for i, (row, c) in enumerate(entries):  # anahtarla eşleşmeyenler (orijinal, çeviri, grup) üçlüsüyle
+        if row is None and c.entry_id is None:
+            entries[i] = (matcher.match_exact(c.source or "", c.text, c.group, with_group=True), c)
     for i, (row, c) in enumerate(entries):  # üçlüyle eşleşmeyenler grupsuz çiftle (hepsi üçlüden sonra)
         if row is None and c.entry_id is None:
             entries[i] = (matcher.match_exact(c.source or "", c.text, c.group, with_group=False), c)
 
     # Tam eşleşmeyenler ancak bütün tam eşleşmeler satırlarını aldıktan sonra gevşek yolla aranır: önce davranan
     # satır, asıl sahibi dosyada daha aşağıda olan satırı kapmasın.
-    # Gevşek eşleştirme iki sıralı geçiştir; her geçiş öncekinin bıraktığı satırlarla çalışır, böylece sonuç dosya
+    # Gevşek eşleştirme üç sıralı geçiştir; her geçiş öncekinin bıraktığı satırlarla çalışır, böylece sonuç dosya
     # sırasına ya da o anki çevirilere bağlı kalmaz ve ikinci içe aktarma satırları yer değiştirmez:
-    # 1) aynı orijinal ve grup, 2) orijinal / çeviri kuralları.
+    # 1) aynı orijinal ve anahtar, 2) aynı orijinal ve grup, 3) orijinal / çeviri kuralları.
     def unmatched() -> list[int]:
         return [i for i, (row, c) in enumerate(entries) if row is None and c.entry_id is None]
 
+    for i in unmatched():
+        _, c = entries[i]
+        if c.source is not None and c.key:
+            entries[i] = (matcher.match_key(c.source, c.group, c.key), c)
     for i in unmatched():
         _, c = entries[i]
         if c.source is not None:
@@ -1445,7 +1548,8 @@ def plan_import(rows: Sequence[TranslationRow], csv_rows: Sequence[CsvRow]) -> C
         plan.changes.append((row.id, text))
         return True
 
-    # Yayın anahtarı: eşleşen satırın (orijinal, mevcut çeviri, grup verildiyse grup); değer: dosya satırları
+    # Yayın anahtarı: anahtar sütunu verilmemiş (eski) dosyalarda eşleşen satırın (orijinal, mevcut çeviri, grup);
+    # anahtarla hedeflenen satırlar başka anahtarlı kardeşlere yayılmaz.
     spread: dict[tuple[str, str, str], list[tuple[TranslationRow, CsvRow, str | None]]] = {}
     for row, c in live:
         if row is None:
@@ -1456,7 +1560,7 @@ def plan_import(rows: Sequence[TranslationRow], csv_rows: Sequence[CsvRow]) -> C
             continue
         candidate = _candidate(c)
         apply(row, c, candidate)
-        if c.entry_id is None:
+        if c.entry_id is None and not _key_norm(c.key):
             group = _group_key(row_group(row)) if _group_key(c.group) else ""
             key = (" ".join(row.source.split()), " ".join(row.translation.split()), group)
             spread.setdefault(key, []).append((row, c, candidate))

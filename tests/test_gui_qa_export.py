@@ -94,10 +94,10 @@ def test_exports_visible_findings_once_per_row(
     _accept(monkeypatch, target)
     window.export_findings()
     lines = target.read_text(encoding="utf-8-sig").splitlines()
-    assert lines[0].split("\t") == ["orijinal", "çeviri", "düzeltme", "grup", "bulgu"]
+    assert lines[0].split("\t") == ["orijinal", "çeviri", "düzeltme", "grup", "anahtar", "durum", "bulgu"]
     sources = [line.split("\t")[0] for line in lines[1:]]
     assert sorted(sources) == ["Go on and on", "Hello ", "Start Game"]  # temiz satır yok, her satır bir kez
-    assert all(line.split("\t")[4] for line in lines[1:])
+    assert all(line.split("\t")[6] for line in lines[1:])
     assert "Talimat panoya kopyalandı" in notices[-1][1]
     assert "3 satır" in notices[-1][1]
     assert "bulgu" in QGuiApplication.clipboard().text()
@@ -120,7 +120,7 @@ def test_exports_xlsx(window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_p
     _accept(monkeypatch, target, xlsx=True)
     window.export_findings()
     table = xlsx_table(target.read_bytes())
-    assert table[0] == ["orijinal", "çeviri", "düzeltme", "grup", "bulgu"]
+    assert table[0] == ["orijinal", "çeviri", "düzeltme", "grup", "anahtar", "durum", "bulgu"]
     assert len(table) == 4
 
 

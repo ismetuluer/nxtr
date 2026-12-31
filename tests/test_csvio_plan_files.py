@@ -81,8 +81,8 @@ def test_plan_files_matches_written_names(tmp_path: Path, by_group: bool, parts:
 def test_preview_table_columns_and_rows_per_mode() -> None:
     rows = [_row(1, "a>UI", "Hi", "Selam"), _row(2, "a>Dialogue", "Bye", "Güle")]
     header, body = preview_table(rows, mode="redaction")
-    assert header == ("orijinal", "çeviri", "düzeltme", "grup")
-    assert body[0] == ("Hi", "Selam", "", "UI")
+    assert header == ("orijinal", "çeviri", "düzeltme", "grup", "anahtar", "durum")
+    assert body[0] == ("Hi", "Selam", "", "UI", "k1", "Makine")
     header, _ = preview_table(rows, mode="translation")
     assert header[2] == "yeni çeviri"
     header, body = preview_table(rows, mode="findings", notes={1: "Uyarı: kısa"})

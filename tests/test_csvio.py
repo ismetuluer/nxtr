@@ -46,6 +46,8 @@ from nxceviri.core.translate.csvio import (
     revision_prompt,
     revision_prompt_txt,
     revision_prompt_xlsx,
+    row_key,
+    row_status,
     rows_csv,
     rows_findings_txt,
     rows_findings_xlsx,
@@ -213,7 +215,7 @@ def test_txt_export_round_trips_through_parser(tmp_path: Path) -> None:
     text = paths[0].read_text(encoding="utf-8-sig")
     assert text.splitlines()[0].split("\t") == list(TXT_COLUMNS)
     parsed = parse_txt(text)
-    assert parsed == [CsvRow(None, r.source, r.translation, "", row_group(r)) for r in rows]
+    assert parsed == [CsvRow(None, r.source, r.translation, "", row_group(r), row_key(r)) for r in rows]
     plan = plan_import(rows, parsed)
     assert plan.changes == []  # boş düzeltme: hiçbir şey yazılmaz
     assert plan.no_correction == len(rows)
@@ -306,13 +308,13 @@ def test_txt_escapes_tabs_newlines_and_backslashes(tmp_path: Path) -> None:
     row = TranslationRow(1, "f", "k", 'Say\t"hi"\nnow\\', 'De ki\t"selam"\nşimdi\\', "machine", "", (), None)
     text = rows_txt([row])
     body = text.split("\r\n")[1]
-    assert body.count("\t") == 3  # yalnızca sütun ayraçları; metin içindeki sekme kaçışlandı
+    assert body.count("\t") == 5  # yalnızca sütun ayraçları (6 sütun); metin içindeki sekme kaçışlandı
     assert "\\t" in body
     assert "\\n" in body
-    assert parse_txt(text) == [CsvRow(None, row.source, row.translation, "", row_group(row))]
+    assert parse_txt(text) == [CsvRow(None, row.source, row.translation, "", row_group(row), row_key(row))]
     path = export_txt([row], tmp_path / "kacis.txt")[0]
     assert parse_txt(path.read_text(encoding="utf-8-sig")) == [
-        CsvRow(None, row.source, row.translation, "", row_group(row))
+        CsvRow(None, row.source, row.translation, "", row_group(row), row_key(row))
     ]
 
 
@@ -428,7 +430,7 @@ def test_xlsx_export_round_trips_through_parser(tmp_path: Path) -> None:
     assert raw.startswith(b"PK\x03\x04")  # Office Open XML paketi (ZIP)
     with zipfile.ZipFile(paths[0]) as z:
         assert "xl/worksheets/sheet1.xml" in z.namelist()
-    assert parse_xlsx(raw) == [CsvRow(None, r.source, r.translation, "", row_group(r)) for r in rows]
+    assert parse_xlsx(raw) == [CsvRow(None, r.source, r.translation, "", row_group(r), row_key(r)) for r in rows]
     plan = plan_import(rows, parse_xlsx(raw))
     assert plan.changes == []  # boş düzeltme: hiçbir şey yazılmaz
     assert plan.no_correction == len(rows)
@@ -472,7 +474,32 @@ def test_xlsx_correction_replaces_translation() -> None:
 
 def test_xlsx_keeps_newlines_and_quotes() -> None:
     row = TranslationRow(1, "f", "k", 'Say "hi"\nnow', 'De ki "selam"\nşimdi', "machine", "", (), None)
-    assert parse_xlsx(rows_xlsx([row])) == [CsvRow(None, row.source, row.translation, "", row_group(row))]
+    assert parse_xlsx(rows_xlsx([row])) == [CsvRow(None, row.source, row.translation, "", row_group(row), row_key(row))]
+
+
+def test_xlsx_and_txt_export_key_namespace_and_status_and_disambiguate_on_import() -> None:
+    rows = [
+        TranslationRow(1, "Game.locres", "ST_Menu/Yes", "Yes", "Evet", "approved", "", (), None, "ST_Menu"),
+        TranslationRow(2, "Game.locres", "ST_Dialog/Yes", "Yes", "Evet", "machine", "", (), None, "ST_Dialog"),
+    ]
+    assert row_key(rows[0]) == "ST_Menu/Yes"
+    assert row_status(rows[0]) == "Onaylandı"
+    assert row_status(rows[1]) == "Makine"
+
+    table = xlsx_table(rows_xlsx(rows))
+    assert table[0] == list(TXT_COLUMNS)
+    assert table[1] == ["Yes", "Evet", "", "Game.locres", "ST_Menu/Yes", "Onaylandı"]
+    assert table[2] == ["Yes", "Evet", "", "Game.locres", "ST_Dialog/Yes", "Makine"]
+
+    # Yalnızca ikinci anahtar düzeltilsin: aynı (orijinal, çeviri, grup) olsa da anahtar doğru satırı seçer ve
+    # başka anahtarlı kardeşe yayılmaz.
+    edited = table_xlsx(
+        TXT_COLUMNS,
+        [("Yes", "Evet", "Olur.", "Game.locres", "ST_Dialog/Yes", "Makine")],
+    )
+    plan = plan_import(rows, parse_xlsx(edited))
+    assert dict(plan.changes) == {2: "Olur."}
+    assert plan.same_content == 0
 
 
 def test_xlsx_group_column_is_read_only_context() -> None:
@@ -534,7 +561,7 @@ def test_translation_txt_export_round_trips_and_keeps_current_column(tmp_path: P
     text = paths[0].read_text(encoding="utf-8-sig")
     assert text.splitlines()[0].split("\t") == list(TRANSLATION_COLUMNS)
     # Düzen redaksiyonla aynıdır: orijinal ve mevcut çeviri korunur, “yeni çeviri” boş gelir.
-    assert parse_txt(text) == [CsvRow(None, r.source, r.translation, "", row_group(r)) for r in rows]
+    assert parse_txt(text) == [CsvRow(None, r.source, r.translation, "", row_group(r), row_key(r)) for r in rows]
     plan = plan_import(rows, parse_txt(text))
     assert plan.changes == []
     assert plan.no_correction == len(rows)
@@ -546,7 +573,7 @@ def test_translation_xlsx_export_round_trips_and_keeps_current_column(tmp_path: 
     assert paths == [tmp_path / "oyun_ceviri.xlsx"]
     data = paths[0].read_bytes()
     assert data.startswith(b"PK\x03\x04")
-    assert parse_xlsx(data) == [CsvRow(None, r.source, r.translation, "", row_group(r)) for r in rows]
+    assert parse_xlsx(data) == [CsvRow(None, r.source, r.translation, "", row_group(r), row_key(r)) for r in rows]
     plan = plan_import(rows, parse_xlsx(data))
     assert plan.changes == []
     assert plan.no_correction == len(rows)
@@ -597,8 +624,8 @@ def test_translation_prompts_list_rules_and_instruction() -> None:
 
 def test_translation_rows_helpers_keep_group_and_escapes() -> None:
     row = TranslationRow(1, "f", "k", 'Say "hi"\nnow', 'De ki "selam"\nşimdi', "machine", "", (), None, "UI")
-    assert rows_translation_txt([row]).startswith("orijinal\tçeviri\tyeni çeviri\tgrup")
-    expected = [CsvRow(None, row.source, row.translation, "", row_group(row))]
+    assert rows_translation_txt([row]).startswith("orijinal\tçeviri\tyeni çeviri\tgrup\tanahtar\tdurum")
+    expected = [CsvRow(None, row.source, row.translation, "", row_group(row), row_key(row))]
     assert parse_txt(rows_translation_txt([row])) == expected
     assert parse_xlsx(rows_translation_xlsx([row])) == expected
 
@@ -693,19 +720,19 @@ def test_findings_txt_header_and_rows() -> None:
     notes = {rows["a"].id: "Uyarı Boşluk: x", rows["c"].id: "Hata Y: z"}
     text = rows_findings_txt([rows["a"], rows["c"]], notes)
     lines = text.splitlines()
-    assert lines[0].split("\t") == ["orijinal", "çeviri", "düzeltme", "grup", "bulgu"]
+    assert lines[0].split("\t") == ["orijinal", "çeviri", "düzeltme", "grup", "anahtar", "durum", "bulgu"]
     cells = lines[1].split("\t")
-    assert len(cells) == 5
+    assert len(cells) == 7
     assert cells[2] == ""
-    assert cells[4] == "Uyarı Boşluk: x"
+    assert cells[6] == "Uyarı Boşluk: x"
     assert len(lines) == 3
 
 
 def test_findings_xlsx_header_and_rows() -> None:
     rows = _rows(_project())
     table = xlsx_table(rows_findings_xlsx([rows["a"]], {rows["a"].id: "Uyarı Boşluk: x"}))
-    assert table[0] == ["orijinal", "çeviri", "düzeltme", "grup", "bulgu"]
-    assert table[1][4] == "Uyarı Boşluk: x"
+    assert table[0] == ["orijinal", "çeviri", "düzeltme", "grup", "anahtar", "durum", "bulgu"]
+    assert table[1][6] == "Uyarı Boşluk: x"
     assert table[1][0] == rows["a"].source
 
 
@@ -736,11 +763,13 @@ def test_findings_file_round_trips_into_import_plan(tmp_path: Path) -> None:
 def test_findings_xlsx_round_trips_and_ignores_bulgu() -> None:
     rows = _rows(_project())
     data = table_xlsx(
-        FINDING_COLUMNS, [(rows["a"].source, rows["a"].translation, 'Selam, "dostum"!', "Dialogue", "Hata: x")]
+        FINDING_COLUMNS,
+        [(rows["a"].source, rows["a"].translation, 'Selam, "dostum"!', "Dialogue", "a", "Makine", "Hata: x")],
     )
     parsed = parse_xlsx(data)
     assert parsed[0].correction == 'Selam, "dostum"!'
     assert parsed[0].group == "Dialogue"
+    assert parsed[0].key == "a"
 
 
 @pytest.mark.parametrize("name", ["bulgu", "Bulgular", "finding", "issue", "sorun"])
@@ -759,15 +788,15 @@ def test_txt_bulgu_before_group_and_dropped_bulgu() -> None:
     assert (dropped.correction, dropped.group) == ("Selam", "UI")
 
 
-def test_findings_prompts_say_five_columns() -> None:
+def test_findings_prompts_say_seven_columns() -> None:
     for prompt in (
         findings_prompt_txt(),
         findings_prompt_xlsx(),
         findings_prompt_txt("ek"),
         findings_prompt_xlsx("ek"),
     ):
-        assert "beş sütun" in prompt
-        assert "dört sütun" not in prompt
+        assert "yedi sütun" in prompt
+        assert "altı sütun" not in prompt
 
 
 def test_untranslated_row_correction_imports(tmp_path: Path) -> None:

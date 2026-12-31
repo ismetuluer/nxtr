@@ -41,10 +41,12 @@ def test_single_file_card_and_preview_show_real_columns() -> None:
     assert _card_names(d) == ["ad.xlsx"]
     assert d.cards[0].text().endswith("5 satır")
     assert d.save_button.text() == "Kaydet…"
-    assert _header(d) == ["orijinal", "çeviri", "düzeltme", "grup"]
+    assert _header(d) == ["orijinal", "çeviri", "düzeltme", "grup", "anahtar", "durum"]
     assert d.preview_table.rowCount() == 5
     assert _cell(d, 0, 0) == "Hi"
     assert _cell(d, 0, 2) == ""
+    assert _cell(d, 0, 4) == "k0"
+    assert _cell(d, 0, 5) == "Makine"
     assert d.preview_more.isHidden()
 
 
@@ -100,8 +102,8 @@ def test_cards_are_capped_with_more_label() -> None:
 @pytest.mark.parametrize(
     ("mode", "third", "last"),
     [
-        (MODE_REDACTION, "düzeltme", "grup"),
-        (MODE_TRANSLATION, "yeni çeviri", "grup"),
+        (MODE_REDACTION, "düzeltme", "durum"),
+        (MODE_TRANSLATION, "yeni çeviri", "durum"),
         (MODE_FINDINGS, "düzeltme", "bulgu"),
     ],
 )
@@ -120,7 +122,7 @@ def test_three_modes_share_the_layout_with_their_own_columns(mode: str, third: s
     assert header[-1] == last
     assert d.prompt.toPlainText()
     if mode == MODE_FINDINGS:
-        assert _cell(d, 0, 4) == "Uyarı: kısa"
+        assert _cell(d, 0, 6) == "Uyarı: kısa"
 
 
 def test_prompt_section_is_collapsed_but_filled() -> None:

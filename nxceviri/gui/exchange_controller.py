@@ -13,7 +13,6 @@ pencerede kalır.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -34,16 +33,11 @@ from nxceviri.core.translate.csvio import (
     export_xlsx,
     finding_notes,
     prepare_correction,
-    revision_prompt_txt,
-    revision_prompt_xlsx,
-    translation_prompt_txt,
-    translation_prompt_xlsx,
-    without_empty_source,
 )
 from nxceviri.core.translate.origin import NO_ORIGIN
 from nxceviri.core.translate.port import ReadyTranslations, port_translations, read_ready_translations
 from nxceviri.core.translate.status import Status
-from nxceviri.gui.csv_dialog import FORMAT_TXT, MODE_FINDINGS, MODE_REDACTION, MODE_TRANSLATION, saved_choices
+from nxceviri.gui.csv_dialog import FORMAT_TXT, MODE_FINDINGS, MODE_REDACTION, MODE_TRANSLATION
 from nxceviri.gui.import_dialog import ImportDialog
 from nxceviri.gui.jobs import new_job_id
 from nxceviri.gui.machine_controller import REVISE_INSTRUCTION_KEY
@@ -140,56 +134,23 @@ class ExchangeController:
         """Çevirileri dış çeviri (çevirmen/model) için TXT/XLSX olarak dışa aktarır."""
         self._export_external(translation=True, selected=selected)
 
-    def _export_external(self, *, translation: bool, selected: bool = False, ask: bool = False) -> None:
-        """Tek tık: önceki dışa aktarmanın klasörüne, Ayarlar penceresinin son seçimleriyle yazar. Klasör henüz
-        yoksa (ilk kez) ya da `ask` ise Ayarlar penceresi ve kaydetme sorulur."""
+    def _export_external(self, *, translation: bool, selected: bool = False) -> None:
+        """Dışa aktarma ayarları penceresini ve ardından kaydetme konumunu sorarak TXT/XLSX yazar."""
         win = self._win
         if win.busy or not win._to_translate_step():
             return
+        self._export_with_dialog(translation=translation, prefer_selected=selected)
+
+    def _default_export_dir(self) -> Path:
+        win = self._win
         remembered = str(win.settings.value("csv/dir", "") or "")
-        folder = Path(remembered)
-        if ask or not remembered or not folder.is_dir():
-            self._export_with_dialog(translation=translation)
-            return
-        page = win.translate_page
-        rows = without_empty_source(page.selected_rows() if selected else page.model.rows)
-        if not rows:
-            win.notify(LEVEL_INFO, "Yazılacak satır yok", "Orijinali dolu bir satır seçin.")
-            return
-        fmt, by_group, parts = saved_choices(win.settings)
-        txt = fmt == FORMAT_TXT
-        suffix = ".txt" if txt else ".xlsx"
-        path = _fresh_path(folder, self._name(translation) + datetime.now().strftime("_%Y-%m-%d_%H-%M"), suffix)
-        if translation:
-            export = export_translation_txt if txt else export_translation_xlsx
-            prompt = translation_prompt_txt if txt else translation_prompt_xlsx
-        else:
-            export = export_txt if txt else export_xlsx
-            prompt = revision_prompt_txt if txt else revision_prompt_xlsx
-        try:
-            paths = export(rows, path, by_group=by_group, parts=parts if 2 <= parts <= len(rows) else 0)
-        except CsvError as exc:
-            win.notify(LEVEL_ERROR, "Dosya yazılamadı", exc.user_text())
-            return
-        QGuiApplication.clipboard().setText(prompt(win.project.setting(REVISE_INSTRUCTION_KEY)))
-        files = paths[0].name if len(paths) == 1 else f"{format_int(len(paths))} dosya ({paths[0].name} …)"
-        win.notify(
-            LEVEL_SUCCESS,
-            f"{format_int(len(rows))} satır yazıldı",
-            f"{files} · talimat panoda",
-            (
-                NoticeAction("Klasörü Aç", lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))),
-                NoticeAction(
-                    "Ayarlar", lambda: self._export_external(translation=translation, selected=selected, ask=True)
-                ),
-            ),
-        )
+        if remembered and Path(remembered).is_dir():
+            return Path(remembered)
+        if win.project.path is not None and win.project.path.parent.is_dir():
+            return win.project.path.parent
+        return Path.home()
 
-    def _name(self, translation: bool) -> str:
-        project = self._win.project
-        return (project.path.stem if project.path else "ceviriler") + ("_ceviri" if translation else "_redaksiyon")
-
-    def _export_with_dialog(self, *, translation: bool) -> None:
+    def _export_with_dialog(self, *, translation: bool, prefer_selected: bool = False) -> None:
         from nxceviri.gui import main_window as _mw  # noqa: PLC0415
 
         win = self._win
@@ -203,6 +164,7 @@ class ExchangeController:
             mode=MODE_TRANSLATION if translation else MODE_REDACTION,
             name_hint=(win.project.path.stem if win.project.path else "ceviriler") + ("_ceviri" if translation else ""),
             settings=win.settings,
+            prefer_selected=prefer_selected,
         )
         if dialog.exec() != _mw.CsvExportDialog.DialogCode.Accepted or not dialog.rows():
             return
@@ -212,7 +174,7 @@ class ExchangeController:
         name = win.project.path.stem if win.project.path else "ceviriler"
         if translation:
             name += "_ceviri"
-        start = Path(str(win.settings.value("csv/dir", str(Path.home())))) / f"{name}{suffix}"
+        start = self._default_export_dir() / f"{name}{suffix}"
         filters = (
             "Metin dosyaları (*.txt);;Excel dosyaları (*.xlsx);;Tüm dosyalar (*)"
             if txt
@@ -248,6 +210,13 @@ class ExchangeController:
                 "success",
                 f"{format_int(len(dialog.rows()))} satır yazıldı: {files}. Talimat panoya kopyalandı.",
             )
+        folder = path.parent
+        win.notify(
+            LEVEL_SUCCESS,
+            f"{format_int(len(dialog.rows()))} satır yazıldı",
+            f"{files} · talimat panoda",
+            (NoticeAction("Klasörü Aç", lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))),),
+        )
 
     def export_findings(self) -> None:
         """Kontrol Et'te görünen (ya da seçili) bulguları satırlarıyla dış redaksiyon dosyasına yazar.
@@ -292,7 +261,7 @@ class ExchangeController:
         txt = dialog.format() == FORMAT_TXT
         suffix = ".txt" if txt else ".xlsx"
         name = (win.project.path.stem if win.project.path else "ceviriler") + "_bulgular"
-        start = Path(str(win.settings.value("csv/dir", str(Path.home())))) / f"{name}{suffix}"
+        start = self._default_export_dir() / f"{name}{suffix}"
         filters = (
             "Metin dosyaları (*.txt);;Excel dosyaları (*.xlsx);;Tüm dosyalar (*)"
             if txt
@@ -439,12 +408,3 @@ class ExchangeController:
         if skipped_count:
             text += f" {format_int(skipped_count)} satır kontrol kodları uymadığı için yazılmadı."
         page.show_notice("success" if not skipped_count else "warning", text)
-
-
-def _fresh_path(folder: Path, stem: str, suffix: str) -> Path:
-    """Klasörde hiçbir dosyayla (parçalar dahil: `ad_001`, `ad_UI`) çakışmayan ad; dönen düzeltilmiş dosya ezilmez."""
-    candidate, number = stem, 2
-    while (folder / f"{candidate}{suffix}").exists() or any(folder.glob(f"{candidate}_*{suffix}")):
-        candidate = f"{stem}-{number}"
-        number += 1
-    return folder / f"{candidate}{suffix}"

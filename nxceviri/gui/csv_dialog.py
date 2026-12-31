@@ -110,9 +110,11 @@ class CsvExportDialog(QDialog):
         notes: Mapping[int, str] | None = None,
         name_hint: str = "",
         settings: QSettings | None = None,
+        prefer_selected: bool = False,
     ) -> None:
         super().__init__(parent)
         self._settings = settings
+        self._prefer_selected = prefer_selected
         self._name_hint = name_hint
         self._instruction = instruction
         self._mode = mode
@@ -192,20 +194,20 @@ class CsvExportDialog(QDialog):
         col.setContentsMargins(24, 20, 24, 16)
         col.setSpacing(8)
 
-        columns, extra = ("beş sütun", ", bulgu") if self._findings else ("dört sütun", "")
+        columns, extra = ("yedi sütun", ", bulgu") if self._findings else ("altı sütun", "")
         col.addWidget(section_label("BİÇİM"))
         self.format_group = QButtonGroup(self)
         self.txt_radio = self._tile(
             "Metin (TXT)",
-            f"Sütunlar ({columns}): orijinal, çeviri, {column_word}, grup{extra}. Model yalnızca “{column_word}” "
-            "sütununu doldurur; boş bıraktığı satır değişmez. “grup” sütunu bağlam verir, salt okunurdur. "
-            "Kontrol kodları en az bozulur.",
+            f"Sütunlar ({columns}): orijinal, çeviri, {column_word}, grup, anahtar, durum{extra}. Model yalnızca "
+            f"“{column_word}” sütununu doldurur; boş bıraktığı satır değişmez. “grup”, “anahtar” ve “durum” "
+            "sütunları bağlam verir, salt okunurdur. Kontrol kodları en az bozulur.",
         )
         self.xlsx_radio = self._tile(
             "Excel (XLSX)",
-            f"Excel'de açılır. Sütunlar ({columns}): orijinal, çeviri, {column_word}, grup{extra}. "
-            f"{column_word.capitalize()} hücreleri boş bırakılabilir; “grup” sütunu bağlam verir, değiştirilmez. "
-            "Çok kontrol kodu olan metinde TXT daha güvenlidir.",
+            f"Excel'de açılır. Sütunlar ({columns}): orijinal, çeviri, {column_word}, grup, anahtar, durum{extra}. "
+            f"{column_word.capitalize()} hücreleri boş bırakılabilir; “grup”, “anahtar” ve “durum” sütunları "
+            "bağlam verir, değiştirilmez. Çok kontrol kodu olan metinde TXT daha güvenlidir.",
         )
         self.format_group.addButton(self.txt_radio, 0)
         self.format_group.addButton(self.xlsx_radio, 1)
@@ -240,8 +242,10 @@ class CsvExportDialog(QDialog):
             self.scope_group.addButton(radio, len(self._scopes))
             self._scopes.append(rows)
             col.addWidget(radio)
-        # Varsayılan kapsam her zaman her şeyi kapsayan seçenektir (bulgularda: görünen bulguların satırları).
-        default_button = self.scope_group.button(1 if self._findings else 2)
+        # Sağ tıkla seçili satırlardan açıldıysa (ve seçili satır varsa) "Seçili satırlar" seçili gelir;
+        # aksi hâlde varsayılan kapsam her şeyi kapsayan seçenektir (bulgularda: görünen bulguların satırları).
+        default_id = 0 if (self._prefer_selected and self._scopes[0]) else (1 if self._findings else 2)
+        default_button = self.scope_group.button(default_id)
         assert default_button is not None
         default_button.setChecked(True)
         col.addSpacing(8)

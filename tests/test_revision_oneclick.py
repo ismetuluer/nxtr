@@ -61,18 +61,15 @@ def window(qtbot: QtBot, tmp_path: Path) -> Iterator[MainWindow]:
     w.deleteLater()
 
 
-class _Never(CsvExportDialog):
-    def exec(self) -> int:
-        raise AssertionError("tek tıkta pencere açılmamalı")
-
-
-def test_first_export_asks_then_one_click_with_last_settings(
+def test_export_always_opens_dialog_and_save_picker_with_last_settings(
     window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """İlk kez Ayarlar penceresi ve kaydetme sorulur; sonra Dosya Oluştur tek tıktır: aynı klasöre, son biçimle,
-    eski dosyanın üzerine yazmadan yazar ve talimatı panoya koyar."""
+    """Her dışa aktarmada ayarlar penceresi (son seçimlerle) ve kaydetme penceresi açılır; kullanıcı konumu
+    her zaman seçebilir."""
     out = tmp_path / "çıktı"
     out.mkdir()
+    other = tmp_path / "baska"
+    other.mkdir()
 
     class TxtOnce(CsvExportDialog):
         def exec(self) -> int:
@@ -84,42 +81,46 @@ def test_first_export_asks_then_one_click_with_last_settings(
     window.export_csv()
     assert (out / "ilk.txt").is_file()
 
-    monkeypatch.setattr(main_window_module, "CsvExportDialog", _Never)
-    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_a, **_k: pytest.fail("kaydetme sorulmamalı"))
+    seen_formats: list[str] = []
+
+    class RememberedDialog(CsvExportDialog):
+        def exec(self) -> int:
+            seen_formats.append(self.format())  # son ayar: TXT hatırlanır
+            return CsvExportDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(main_window_module, "CsvExportDialog", RememberedDialog)
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_a, **_k: (str(other / "ikinci.txt"), ""))
     QGuiApplication.clipboard().setText("")
     window.export_csv()
-    window.export_csv()
-    written = sorted(p for p in out.iterdir() if p.name != "ilk.txt")
-    assert len(written) == 2  # ikinci tık birincinin üzerine yazmaz
-    assert all(p.suffix == ".txt" for p in written)  # son ayar: TXT
-    assert "düzeltme" in written[0].read_text(encoding="utf-8-sig").splitlines()[0]
+    assert seen_formats == [FORMAT_TXT]
+    assert (other / "ikinci.txt").is_file()
+    assert "düzeltme" in (other / "ikinci.txt").read_text(encoding="utf-8-sig").splitlines()[0]
+    assert "anahtar" in (other / "ikinci.txt").read_text(encoding="utf-8-sig").splitlines()[0]
     assert "⟦1⟧" in QGuiApplication.clipboard().text()
     notice = window.notifier.history[0]
     labels = [a.label for a in notice.actions]
     assert "Klasörü Aç" in labels
-    assert "Ayarlar" in labels
-    seen: list[str] = []
-
-    class Settings(CsvExportDialog):
-        def exec(self) -> int:
-            seen.append(self.format())  # pencere son ayarla açılır
-            return 0
-
-    monkeypatch.setattr(main_window_module, "CsvExportDialog", Settings)
-    next(a for a in notice.actions if a.label == "Ayarlar").callback()
-    assert seen == [FORMAT_TXT]
 
 
-def test_right_click_export_takes_selected_rows(
+def test_right_click_export_preselects_selected_rows_and_asks_save_path(
     window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     window.settings.setValue("csv/dir", str(tmp_path))
-    monkeypatch.setattr(main_window_module, "CsvExportDialog", _Never)
+    target = tmp_path / "secili.xlsx"
+    checked_scopes: list[int] = []
+
+    class AcceptSelected(CsvExportDialog):
+        def exec(self) -> int:
+            checked_scopes.append(self.scope_group.checkedId())
+            return CsvExportDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(main_window_module, "CsvExportDialog", AcceptSelected)
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_a, **_k: (str(target), ""))
     page = window.translate_page
     page.table.selectRow(0)
     page.csv_export_requested.emit()
-    written = [p for p in tmp_path.iterdir() if p.suffix == ".xlsx"]
-    assert len(written) == 1
+    assert checked_scopes == [0]  # sağ tıkla açılınca "Seçili satırlar" seçili gelir
+    assert target.is_file()
     assert "1 satır yazıldı" in window.notifier.history[0].title + window.notifier.history[0].text
 
 
