@@ -108,8 +108,8 @@ class ClaudeProvider(LLMProvider):
         if response.stop_reason == "max_tokens":
             raise truncated_error(SERVICE)
         if response.stop_reason == "refusal":
-            category = response.stop_details.category if response.stop_details else None
-            raise refusal_error(category or "")
+            category = getattr(response.stop_details, "category", None)
+            raise refusal_error(category if isinstance(category, str) else "")
         return "".join(block.text for block in response.content if block.type == "text")
 
 
